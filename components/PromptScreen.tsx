@@ -9,6 +9,7 @@ interface Props {
   topicTitle: string;
   toggle?: { label: string; onClick: () => void };
   topicStatus: 'loading' | 'ready' | 'failed';
+  onDifferentTopic: () => void;
   onStartRecording: () => void;
   onNavigate: (screen: Screen) => void;
   error: string | null;
@@ -25,7 +26,7 @@ interface Props {
 }
 
 const PromptScreen: React.FC<Props> = ({
-  topic, topicTitle, toggle, topicStatus, onStartRecording, onNavigate, error,
+  topic, topicTitle, toggle, topicStatus, onDifferentTopic, onStartRecording, onNavigate, error,
   targetLanguage, onLanguageChange, challengeWords,
   wordsLang, proficiencyLevel, userName, recordings = [],
   recordingsLeft, dailyLimit, nextResetAt,
@@ -133,6 +134,8 @@ const PromptScreen: React.FC<Props> = ({
           followUps={topic.followUps}
           lang={topic.lang}
           toggle={toggle}
+          listenable
+          onDifferentTopic={onDifferentTopic}
         />
 
         {/* Challenge words */}

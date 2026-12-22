@@ -202,10 +202,14 @@ export const TOPICS = [
 export type TopicId = typeof TOPICS[number]['id'];
 export const TOPIC_IDS = TOPICS.map(topic => topic.id) as [TopicId, ...TopicId[]];
 
-/** One topic per UTC day, the same for everyone, cycling through all 10 in order. */
-export const topicForDay = (day = utcDay()): Topic => {
+/**
+ * One topic per UTC day, the same for everyone, cycling through all 10 in order.
+ * `skip` moves on to the following topics, for people who ask for a different one.
+ */
+export const topicForDay = (day = utcDay(), skip = 0): Topic => {
   const dayNumber = Math.floor(Date.parse(`${day}T00:00:00Z`) / 86_400_000);
-  return TOPICS[((dayNumber % TOPICS.length) + TOPICS.length) % TOPICS.length];
+  const index = dayNumber + skip;
+  return TOPICS[((index % TOPICS.length) + TOPICS.length) % TOPICS.length];
 };
 
 export const findTopic = (id: string): Topic | undefined => TOPICS.find(topic => topic.id === id);

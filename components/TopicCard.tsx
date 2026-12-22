@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useEffect } from 'react';
+import { useSpeech } from '../hooks/useSpeech';
 import { ChallengeWord } from '../types';
 import { C, Label, Card, Chip } from './IOSFrame';
 
@@ -10,6 +11,9 @@ interface TopicCardProps {
   lang: string;
   /** Switches between the target language and English. Left out when there is nothing to switch to. */
   toggle?: { label: string; onClick: () => void };
+  /** Shows Listen when the device has a voice for the language. Off on the recording screen, where the microphone would pick it up. */
+  listenable?: boolean;
+  onDifferentTopic?: () => void;
   promptSize?: number;
 }
 
@@ -21,15 +25,31 @@ const TextButton: React.FC<{ onClick: () => void; children: React.ReactNode }> =
 );
 
 /** The question with its follow-ups, used on the practice and recording screens. */
-export const TopicCard: React.FC<TopicCardProps> = ({ label, prompt, followUps, lang, toggle, promptSize = 20 }) => (
+export const TopicCard: React.FC<TopicCardProps> = ({ label, prompt, followUps, lang, toggle, listenable, onDifferentTopic, promptSize = 20 }) => {
+  const speech = useSpeech(lang);
+  const { stop } = speech;
+  const showListen = listenable && speech.available;
+  // New text (another topic, or the other language) stops whatever was being read.
+  useEffect(() => stop, [stop, prompt]);
+
+  const actions = [
+    toggle && { label: toggle.label, onClick: toggle.onClick },
+    showListen && {
+      label: speech.speaking ? 'Stop' : 'Listen',
+      onClick: () => speech.speaking ? speech.stop() : speech.speak([prompt, ...followUps].join(' ')),
+    },
+    onDifferentTopic && { label: 'Different topic', onClick: onDifferentTopic },
+  ].filter(Boolean) as { label: string; onClick: () => void }[];
+
+  return (
   <>
     <div style={{ marginBottom: 24 }}>
       <Label style={{ marginBottom: 10 }}>{label}</Label>
       <Card style={{ padding: '18px 16px' }}>
         <p lang={lang} style={{ fontSize: promptSize, fontWeight: 600, letterSpacing: '-0.4px', color: C.text, lineHeight: 1.35 }}>{prompt}</p>
-        {toggle && (
-          <div style={{ display: 'flex', gap: 16, marginTop: 12 }}>
-            <TextButton onClick={toggle.onClick}>{toggle.label}</TextButton>
+        {actions.length > 0 && (
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 18px', marginTop: 12 }}>
+            {actions.map(action => <TextButton key={action.label} onClick={action.onClick}>{action.label}</TextButton>)}
           </div>
         )}
       </Card>
@@ -47,7 +67,8 @@ export const TopicCard: React.FC<TopicCardProps> = ({ label, prompt, followUps, 
       </Card>
     </div>
   </>
-);
+  );
+};
 
 /** Practice words, each with its English meaning. */
 export const WordChips: React.FC<{ words: ChallengeWord[]; lang: string }> = ({ words, lang }) => (

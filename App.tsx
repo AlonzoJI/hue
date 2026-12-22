@@ -28,7 +28,15 @@ const App: React.FC = () => {
   const [background, setBackground] = useState<Background>(loadBackground);
   // Everyone gets the same topic each UTC day, written for their stage.
   const today = utcDay();
-  const topic = useMemo(() => topicForDay(today), [today]);
+  // "Different topic" moves on one topic at a time. Remembered for this browser session and day.
+  const skipKey = `hue-topic-skip:${today}`;
+  const [topicSkip, setTopicSkip] = useState(() => Number(sessionStorage.getItem(skipKey)) || 0);
+  const topic = useMemo(() => topicForDay(today, topicSkip), [today, topicSkip]);
+  const handleDifferentTopic = () => {
+    const next = topicSkip + 1;
+    sessionStorage.setItem(skipKey, String(next));
+    setTopicSkip(next);
+  };
   const currentPrompt = topic.stages[proficiencyLevel].prompt;
   const followUps = topic.stages[proficiencyLevel].followUps;
   const [targetLanguage, setTargetLanguage] = useState<string>(() =>
@@ -198,6 +206,7 @@ const App: React.FC = () => {
           topicTitle={topic.title}
           toggle={topicToggle}
           topicStatus={topicStatus}
+          onDifferentTopic={handleDifferentTopic}
           onStartRecording={() => {
             if (getRecordingsLeftToday() <= 0) return;
             setError(null);
