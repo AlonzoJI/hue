@@ -1,6 +1,6 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { z } from 'zod';
-import { BACKGROUND_GAPS, BACKGROUND_ORIGINS, STAGES, VARIETY_MAX_LENGTH, type AIFeedback } from '../types.js';
+import { BACKGROUND_GAPS, BACKGROUND_ORIGINS, STAGES, VARIETY_MAX_LENGTH, type AIFeedback, type LocalizedTopic } from '../types.js';
 import { describeLearner, VARIETY_PATTERN } from '../utils/learner.js';
 import { findTopic, TOPIC_IDS } from '../prompts.js';
 import { DAILY_RECORDING_LIMIT, utcDay } from '../utils/dailyLimit.js';
@@ -58,9 +58,11 @@ const requestSchema = z.discriminatedUnion('action', [wordsRequestSchema, evalua
 type WordsRequest = z.infer<typeof wordsRequestSchema>;
 type EvaluateRequest = z.infer<typeof evaluateRequestSchema>;
 
-/** The topic text the person saw, rebuilt on the server so the AI never gets free text from the client. */
+/** The English topic text, looked up on the server from the fixed topic list so the AI never gets free text from the client. */
+const englishTopic = (input: WordsRequest | EvaluateRequest) => findTopic(input.topicId)!.stages[input.proficiency];
+
 const topicText = (input: WordsRequest | EvaluateRequest) => {
-  const { prompt, followUps } = findTopic(input.topicId)!.stages[input.proficiency];
+  const { prompt, followUps } = englishTopic(input);
   return { prompt, followUps: followUps.join(' ') };
 };
 
@@ -85,33 +87,40 @@ class PublicError extends Error {
 
 const json = (status: number, body: unknown) => Response.json(body, { status });
 
-// Scored recordings per IP per UTC day. This count lives in memory, so it resets on a cold start
-// and each function instance keeps its own. Good enough for now; move it to a shared store later.
-const recordingsByIp = new Map<string, { day: string; count: number }>();
+// Per-IP counts per UTC day. They live in memory, so they reset on a cold start and each
+// function instance keeps its own. Good enough for now; move them to a shared store later.
+class DailyCounter {
+  private byIp = new Map<string, { day: string; count: number }>();
+  constructor(readonly limit: number) {}
+
+  /** Uses one of today's requests for this IP, or returns null when none are left. */
+  reserve(ip: string) {
+    const today = utcDay();
+    if (this.byIp.size > 10_000) {
+      for (const [key, entry] of this.byIp) if (entry.day !== today) this.byIp.delete(key);
+    }
+    const entry = this.byIp.get(ip);
+    const used = entry?.day === today ? entry.count : 0;
+    if (used >= this.limit) return null;
+    this.byIp.set(ip, { day: today, count: used + 1 });
+    return this.limit - (used + 1);
+  }
+
+  /** Gives one back, for requests that should not count. */
+  release(ip: string) {
+    const entry = this.byIp.get(ip);
+    if (entry?.day === utcDay() && entry.count > 0) entry.count -= 1;
+  }
+}
+
+const WORDS_DAILY_LIMIT = 40;
+const scoredRecordings = new DailyCounter(DAILY_RECORDING_LIMIT);
+const wordRequests = new DailyCounter(WORDS_DAILY_LIMIT);
 
 const clientIp = (request: Request) =>
   request.headers.get('x-real-ip')
   ?? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
   ?? 'unknown';
-
-/** Holds one of today's recordings for this IP, or returns null when none are left. */
-const reserveRecording = (ip: string) => {
-  const today = utcDay();
-  if (recordingsByIp.size > 10_000) {
-    for (const [key, entry] of recordingsByIp) if (entry.day !== today) recordingsByIp.delete(key);
-  }
-  const entry = recordingsByIp.get(ip);
-  const used = entry?.day === today ? entry.count : 0;
-  if (used >= DAILY_RECORDING_LIMIT) return null;
-  recordingsByIp.set(ip, { day: today, count: used + 1 });
-  return DAILY_RECORDING_LIMIT - (used + 1);
-};
-
-/** Gives the recording back when scoring failed, so a failure never uses one up. */
-const releaseRecording = (ip: string) => {
-  const entry = recordingsByIp.get(ip);
-  if (entry?.day === utcDay() && entry.count > 0) entry.count -= 1;
-};
 
 let client: GoogleGenAI | null = null;
 const getClient = () => {
@@ -144,36 +153,64 @@ const readRequest = async (request: Request) => {
 
 const clampScore = (score: number) => Math.max(0, Math.min(100, Math.round(score)));
 
-const getWords = async (input: WordsRequest): Promise<string[]> => {
-  const topic = topicText(input);
-  const systemInstruction = `You choose practice words for Hue, a speaking coach for people relearning a language.
+const localizedTopicSchema = (followUpCount: number) => z.object({
+  prompt: z.string().trim().min(1).max(400),
+  followUps: z.array(z.string().trim().min(1).max(300)).length(followUpCount),
+  words: z.array(z.object({
+    word: z.string().trim().min(1).max(40),
+    meaning: z.string().trim().min(1).max(80),
+  })).min(1).max(8), // Extra words are dropped below rather than failing the whole reply.
+});
+
+const getLocalizedTopic = async (input: WordsRequest): Promise<LocalizedTopic> => {
+  const english = englishTopic(input);
+  const variety = input.background.variety ? `${input.background.variety} ${input.targetLanguage}` : input.targetLanguage;
+  const systemInstruction = `You prepare today's speaking question for Hue, a speaking coach for people relearning a language.
 
 ${describeLearner(input.background, input.proficiency, input.targetLanguage)}
 
-Pick exactly 4 words or short everyday phrases IN ${input.targetLanguage} that would help them answer "${topic.prompt}" and its follow-up questions: ${topic.followUps}
+**Task 1: translate.** Write the question and each follow-up question in ${variety}, keeping the meaning and the friendly, everyday tone. Use words people from there actually say. Keep the same number of follow-up questions, in the same order. Match their stage:
+- Fragments: short, simple sentences.
+- Understanding: plain, natural sentences.
+- Rusty: natural sentences as a friend would say them.
 
-Rules:
-1. Write every word in ${input.targetLanguage}, never in English.
-2. Prefer words this person probably once knew and may have lost: home, family, food, places and everyday talk, not textbook or exam vocabulary.
-3. Match their stage:
-   - Fragments: common single words and fixed phrases they can drop into an answer.
-   - Understanding: useful verbs and short phrases that help them build a sentence.
-   - Rusty: the specific or less common words that tend to go missing in conversation.
-4. If a regional variety is given, use the words people from there actually say.
-5. Return ONLY a JSON array of strings.`;
+**Task 2: choose 4 practice words.** Pick 4 words or short everyday phrases in ${variety} that would help them answer. Prefer words this person probably once knew and may have lost: home, family, food, places and everyday talk, not textbook vocabulary. For each, give a short English meaning of 1 to 4 words.
+- Fragments: common single words and fixed phrases they can drop into an answer.
+- Understanding: useful verbs and short phrases that help build a sentence.
+- Rusty: the specific or less common words that tend to go missing in conversation.
+
+Return JSON only.`;
 
   const response = await getClient().models.generateContent({
     model: MODEL,
-    contents: `Choose words for: "${topic.prompt}"`,
+    contents: JSON.stringify({ question: english.prompt, followUps: english.followUps }),
     config: {
       systemInstruction,
       responseMimeType: 'application/json',
-      responseSchema: { type: Type.ARRAY, items: { type: Type.STRING } },
+      responseSchema: {
+        type: Type.OBJECT,
+        properties: {
+          prompt: { type: Type.STRING, description: `The question in ${input.targetLanguage}.` },
+          followUps: { type: Type.ARRAY, items: { type: Type.STRING }, description: `Each follow-up question in ${input.targetLanguage}, same order.` },
+          words: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                word: { type: Type.STRING, description: `The word or phrase in ${input.targetLanguage}.` },
+                meaning: { type: Type.STRING, description: 'A short English meaning.' },
+              },
+              required: ['word', 'meaning'],
+            },
+          },
+        },
+        required: ['prompt', 'followUps', 'words'],
+      },
     },
   });
 
-  const words = z.array(z.string()).parse(JSON.parse(response.text ?? ''));
-  return words.map(word => word.trim()).filter(Boolean).slice(0, 4);
+  const parsed = localizedTopicSchema(english.followUps.length).parse(JSON.parse(response.text ?? ''));
+  return { ...parsed, words: parsed.words.slice(0, 4) };
 };
 
 const feedbackItemSchema = {
@@ -281,10 +318,17 @@ export default {
 
     try {
       const input = await readRequest(request);
-      if (input.action === 'words') return json(200, { words: await getWords(input) });
-
       const ip = clientIp(request);
-      const remaining = reserveRecording(ip);
+
+      if (input.action === 'words') {
+        // Every accepted request counts, since each one calls Gemini.
+        if (wordRequests.reserve(ip) === null) {
+          return json(429, { error: `That's all ${WORDS_DAILY_LIMIT} question requests for today. The English question still works.` });
+        }
+        return json(200, await getLocalizedTopic(input));
+      }
+
+      const remaining = scoredRecordings.reserve(ip);
       if (remaining === null) {
         return json(429, {
           error: `You've used all ${DAILY_RECORDING_LIMIT} scored recordings for today. More open at midnight UTC.`,
@@ -294,7 +338,8 @@ export default {
       try {
         return json(200, { ...(await evaluate(input)), remaining });
       } catch (error) {
-        releaseRecording(ip);
+        // A failed evaluation never uses up a recording.
+        scoredRecordings.release(ip);
         throw error;
       }
     } catch (error) {

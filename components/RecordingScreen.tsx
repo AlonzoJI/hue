@@ -1,17 +1,21 @@
 import React, { useEffect, useState } from 'react';
-import { C, F, NavBar, Label, Chip, Card } from './IOSFrame';
+import { C, F, NavBar, Label } from './IOSFrame';
 import { useRecorder } from '../hooks/useRecorder';
+import { ChallengeWord } from '../types';
+import { TopicCard, WordChips } from './TopicCard';
 
 interface Props {
-  prompt: string;
-  challengeWords: string[];
+  topic: { prompt: string; followUps: readonly string[]; lang: string };
+  toggle?: { label: string; onClick: () => void };
+  challengeWords: ChallengeWord[];
+  wordsLang: string;
   onRecordingComplete: (blob: Blob) => void;
   onCancel: () => void;
 }
 
 const BARS = ['bar1','bar2','bar3','bar4','bar5','bar6','bar7','bar8','bar9','bar10','bar11','bar12'];
 
-const RecordingScreen: React.FC<Props> = ({ prompt, challengeWords, onRecordingComplete, onCancel }) => {
+const RecordingScreen: React.FC<Props> = ({ topic, toggle, challengeWords, wordsLang, onRecordingComplete, onCancel }) => {
   const { isRecording, startRecording, stopRecording, cancelRecording, error } = useRecorder({ onRecordingComplete });
   const [seconds, setSeconds] = useState(0);
 
@@ -35,19 +39,15 @@ const RecordingScreen: React.FC<Props> = ({ prompt, challengeWords, onRecordingC
       <NavBar title="Recording" onBack={handleCancel} backLabel="Back" />
 
       <div className="screen-scroll" style={{ flex: 1, padding: '16px 24px 24px', display: 'flex', flexDirection: 'column' }}>
-        {/* Topic card */}
-        <Card style={{ padding: '18px 16px', marginBottom: 20 }}>
-          <Label style={{ marginBottom: 8 }}>Topic</Label>
-          <p style={{ fontSize: 19, fontWeight: 600, letterSpacing: '-0.4px', color: C.text, lineHeight: 1.35 }}>{prompt}</p>
-        </Card>
+        <TopicCard label="Topic" prompt={topic.prompt} followUps={topic.followUps} lang={topic.lang} toggle={toggle} promptSize={19} />
 
         {/* Challenge words */}
-        <div style={{ marginBottom: 28 }}>
-          <Label style={{ marginBottom: 10 }}>Try using</Label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {challengeWords.map(w => <Chip key={w}>{w}</Chip>)}
+        {challengeWords.length > 0 && (
+          <div style={{ marginBottom: 28 }}>
+            <Label style={{ marginBottom: 10 }}>Try using</Label>
+            <WordChips words={challengeWords} lang={wordsLang} />
           </div>
-        </div>
+        )}
 
         {/* Visualizer */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 32 }}>

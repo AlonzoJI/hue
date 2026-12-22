@@ -1,4 +1,4 @@
-import { AIFeedback, Background, ProficiencyLevel } from '../types';
+import { AIFeedback, Background, LocalizedTopic, ProficiencyLevel } from '../types';
 import { noteLimitReached, noteScoredRecording } from '../utils/dailyLimit';
 
 const API_URL = '/api/gemini';
@@ -40,14 +40,37 @@ const callApi = async <T>(body: Record<string, unknown>): Promise<T> => {
     return data as T;
 };
 
-export const getChallengeWords = async (
+const isLocalizedTopic = (value: any): value is LocalizedTopic =>
+    typeof value?.prompt === 'string'
+    && Array.isArray(value.followUps) && value.followUps.every((q: unknown) => typeof q === 'string')
+    && Array.isArray(value.words) && value.words.every((w: any) => typeof w?.word === 'string' && typeof w?.meaning === 'string');
+
+/**
+ * Today's question, follow-ups and practice words in the target language.
+ * Results are kept for the browser session, so coming back to the practice screen costs nothing.
+ */
+export const getLocalizedTopic = async (
     topicId: string,
     targetLanguage: string,
     proficiency: ProficiencyLevel,
     background: Background
-): Promise<string[]> => {
-    const { words } = await callApi<{ words: string[] }>({ action: 'words', topicId, targetLanguage, proficiency, background });
-    return words;
+): Promise<LocalizedTopic> => {
+    const cacheKey = `hue-topic:${topicId}:${proficiency}:${targetLanguage}:${background.variety}`;
+    try {
+        const cached = JSON.parse(sessionStorage.getItem(cacheKey) || 'null');
+        if (isLocalizedTopic(cached)) return cached;
+    } catch {
+        // A broken cache entry is fetched again.
+    }
+
+    const topic = await callApi<LocalizedTopic>({ action: 'words', topicId, targetLanguage, proficiency, background });
+    if (!isLocalizedTopic(topic)) throw new Error('The question did not load.');
+    try {
+        sessionStorage.setItem(cacheKey, JSON.stringify(topic));
+    } catch {
+        // Storage full or blocked: the result still works for this view.
+    }
+    return topic;
 };
 
 export const evaluateSpeech = async (

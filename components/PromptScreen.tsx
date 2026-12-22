@@ -1,19 +1,21 @@
 import React, { useState, useMemo } from 'react';
-import { Screen, ProficiencyLevel, Recording } from '../types';
-import { C, F, NavBar, Label, Chip, Card, BtnPrimary, BtnSecondary } from './IOSFrame';
+import { Screen, ProficiencyLevel, Recording, ChallengeWord } from '../types';
+import { C, F, Label, Card, BtnPrimary, BtnSecondary } from './IOSFrame';
+import { TopicCard, WordChips } from './TopicCard';
 import { LANGUAGES } from './LanguageSelector';
 
 interface Props {
-  prompt: string;
+  topic: { prompt: string; followUps: readonly string[]; lang: string };
   topicTitle: string;
-  followUps: readonly string[];
+  toggle?: { label: string; onClick: () => void };
+  topicStatus: 'loading' | 'ready' | 'failed';
   onStartRecording: () => void;
   onNavigate: (screen: Screen) => void;
   error: string | null;
   targetLanguage: string;
   onLanguageChange: (lang: string) => void;
-  challengeWords: string[];
-  isLoadingWords: boolean;
+  challengeWords: ChallengeWord[];
+  wordsLang: string;
   proficiencyLevel: ProficiencyLevel;
   userName: string;
   recordings?: Recording[];
@@ -23,9 +25,9 @@ interface Props {
 }
 
 const PromptScreen: React.FC<Props> = ({
-  prompt, topicTitle, followUps, onStartRecording, onNavigate, error,
+  topic, topicTitle, toggle, topicStatus, onStartRecording, onNavigate, error,
   targetLanguage, onLanguageChange, challengeWords,
-  isLoadingWords, proficiencyLevel, userName, recordings = [],
+  wordsLang, proficiencyLevel, userName, recordings = [],
   recordingsLeft, dailyLimit, nextResetAt,
 }) => {
   const [langOpen, setLangOpen] = useState(false);
@@ -125,45 +127,34 @@ const PromptScreen: React.FC<Props> = ({
           <p style={{ fontSize: 15, color: C.textSec }}>Ready for your daily session?</p>
         </div>
 
-        {/* Today's topic */}
-        <div style={{ marginBottom: 24 }}>
-          <Label style={{ marginBottom: 10 }}>Today's topic · {topicTitle}</Label>
-          <Card style={{ padding: '18px 16px' }}>
-            <p style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.4px', color: C.text, lineHeight: 1.35 }}>{prompt}</p>
-          </Card>
-        </div>
-
-        {/* Follow-up questions */}
-        <div style={{ marginBottom: 24 }}>
-          <Label style={{ marginBottom: 10 }}>Keep going</Label>
-          <Card>
-            {followUps.map((question, i) => (
-              <p key={question} style={{
-                padding: '12px 16px', fontSize: 15, color: C.textSec, lineHeight: 1.4,
-                borderTop: i > 0 ? `1px solid ${C.divider}` : 'none',
-              }}>{question}</p>
-            ))}
-          </Card>
-        </div>
+        <TopicCard
+          label={`Today's topic · ${topicTitle}`}
+          prompt={topic.prompt}
+          followUps={topic.followUps}
+          lang={topic.lang}
+          toggle={toggle}
+        />
 
         {/* Challenge words */}
         <div style={{ marginBottom: 32 }}>
           <Label style={{ marginBottom: 10 }}>Challenge words</Label>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-            {isLoadingWords ? (
-              [1, 2, 3, 4].map(i => (
+          {topicStatus === 'loading' ? (
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {[1, 2, 3, 4].map(i => (
                 <div key={i} style={{
                   height: 32, width: [64, 80, 56, 72][i - 1], borderRadius: 4,
                   background: '#7c3aed0a', border: '1px solid #7c3aed22',
                   animation: 'wave1 1.2s ease-in-out infinite',
                 }} />
-              ))
-            ) : challengeWords.length > 0 ? (
-              challengeWords.map(w => <Chip key={w}>{w}</Chip>)
-            ) : (
-              <span style={{ fontSize: 14, color: C.textMuted }}>Could not load words.</span>
-            )}
-          </div>
+              ))}
+            </div>
+          ) : challengeWords.length > 0 ? (
+            <WordChips words={challengeWords} lang={wordsLang} />
+          ) : (
+            <p style={{ fontSize: 14, color: C.textMuted, lineHeight: 1.4 }}>
+              Today's question didn't load in {targetLanguage}, so it's in English. You can still record your answer.
+            </p>
+          )}
         </div>
 
         {/* Mini stats */}
@@ -193,7 +184,7 @@ const PromptScreen: React.FC<Props> = ({
 
         {/* CTAs */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <BtnPrimary onClick={onStartRecording} disabled={isLoadingWords || recordingsLeft <= 0}>Start recording</BtnPrimary>
+          <BtnPrimary onClick={onStartRecording} disabled={topicStatus === 'loading' || recordingsLeft <= 0}>Start recording</BtnPrimary>
           <BtnSecondary onClick={() => onNavigate(Screen.Dashboard)}>View progress</BtnSecondary>
         </div>
         <p style={{ fontSize: 13, color: C.textMuted, textAlign: 'center', marginTop: 12 }}>

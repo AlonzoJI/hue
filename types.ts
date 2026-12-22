@@ -14,6 +14,19 @@ export interface Background {
   variety: string; // Optional, up to 40 characters, such as "Guatemalan". Empty when not given.
 }
 
+/** A practice word in the target language with a short English meaning. */
+export interface ChallengeWord {
+  word: string;
+  meaning: string;
+}
+
+/** Today's question and follow-ups written in the target language, with practice words. */
+export interface LocalizedTopic {
+  prompt: string;
+  followUps: string[];
+  words: ChallengeWord[];
+}
+
 export interface FeedbackItem {
   score: number; // 1-100
   feedback: string;

@@ -1,5 +1,5 @@
-import React, { useState, useCallback, useEffect, useMemo } from 'react';
-import { Screen, AIFeedback, Recording, ProficiencyLevel, Background } from './types';
+import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
+import { Screen, AIFeedback, Recording, ProficiencyLevel, Background, LocalizedTopic } from './types';
 import PromptScreen from './components/PromptScreen';
 import RecordingScreen from './components/RecordingScreen';
 import LoadingScreen from './components/LoadingScreen';
@@ -8,11 +8,12 @@ import CompletionScreen from './components/CompletionScreen';
 import DashboardScreen from './components/DashboardScreen';
 import ProfileScreen from './components/ProfileScreen';
 import OnboardingScreen from './components/OnboardingScreen';
-import { evaluateSpeech, getChallengeWords } from './services/geminiService';
+import { evaluateSpeech, getLocalizedTopic } from './services/geminiService';
 import { initDB, saveRecordingToDB, getRecordingsFromDB, clearAllRecordingsFromDB } from './services/db';
 import { loadBackground, loadStage, normalizeStage, saveBackground, saveStage } from './utils/learner';
 import { DAILY_RECORDING_LIMIT, getRecordingsLeftToday, nextUtcMidnight, utcDay } from './utils/dailyLimit';
 import { topicForDay } from './prompts';
+import { languageCode } from './utils/languageCodes';
 
 const App: React.FC = () => {
   const [screen, setScreen] = useState<Screen>(Screen.Loading);
@@ -33,8 +34,13 @@ const App: React.FC = () => {
   const [targetLanguage, setTargetLanguage] = useState<string>(() =>
     localStorage.getItem('hue-language') || 'Spanish'
   );
-  const [challengeWords, setChallengeWords] = useState<string[]>([]);
-  const [isLoadingWords, setIsLoadingWords] = useState<boolean>(false);
+  // Today's question in the target language. The English version from prompts.ts is always there as a fallback.
+  const [localized, setLocalized] = useState<LocalizedTopic | null>(null);
+  const [topicStatus, setTopicStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  const [showEnglish, setShowEnglish] = useState(false);
+  const topicKey = `${topic.id}|${proficiencyLevel}|${targetLanguage}|${background.variety}`;
+  const topicKeyRef = useRef(topicKey);
+  topicKeyRef.current = topicKey;
 
   useEffect(() => {
     const init = async () => {
@@ -54,22 +60,43 @@ const App: React.FC = () => {
     init();
   }, []);
 
-  const fetchWords = useCallback(async () => {
-    setIsLoadingWords(true);
+  // A new topic, stage or language starts in the target language, except at Fragments, which starts in English.
+  useEffect(() => {
+    setLocalized(null);
+    setTopicStatus('loading');
+    setShowEnglish(proficiencyLevel === 'Fragments');
+  }, [topicKey]);
+
+  const fetchTopic = useCallback(async () => {
+    const requestKey = topicKey;
     // Leave any scoring error in place: this runs every time the practice screen opens.
     try {
-      const words = await getChallengeWords(topic.id, targetLanguage, proficiencyLevel, background);
-      setChallengeWords(words);
+      const result = await getLocalizedTopic(topic.id, targetLanguage, proficiencyLevel, background);
+      // A reply for a topic, stage or language the person has since left is ignored.
+      if (topicKeyRef.current !== requestKey) return;
+      setLocalized(result);
+      setTopicStatus('ready');
     } catch {
-      setChallengeWords([]);
-    } finally {
-      setIsLoadingWords(false);
+      if (topicKeyRef.current !== requestKey) return;
+      setLocalized(null);
+      setTopicStatus('failed');
     }
-  }, [topic.id, targetLanguage, proficiencyLevel, background]);
+  }, [topicKey, topic.id, targetLanguage, proficiencyLevel, background]);
 
   useEffect(() => {
-    if (userName && screen === Screen.Prompt) fetchWords();
-  }, [currentPrompt, targetLanguage, proficiencyLevel, userName, screen, fetchWords]);
+    if (userName && screen === Screen.Prompt && topicStatus === 'loading') fetchTopic();
+  }, [userName, screen, topicStatus, fetchTopic]);
+
+  // What the screens show: the target-language version when it loaded and is chosen, otherwise English.
+  const challengeWords = localized?.words ?? [];
+  const canShowTarget = !!localized && targetLanguage !== 'English';
+  const showingTarget = canShowTarget && !showEnglish;
+  const shownTopic = showingTarget && localized
+    ? { prompt: localized.prompt, followUps: localized.followUps, lang: languageCode(targetLanguage) }
+    : { prompt: currentPrompt, followUps, lang: 'en' };
+  const topicToggle = canShowTarget
+    ? { label: showEnglish ? `Show in ${targetLanguage}` : 'Show in English', onClick: () => setShowEnglish(v => !v) }
+    : undefined;
 
   const handleOnboardingComplete = (name: string, language: string, stage: ProficiencyLevel, story: Background) => {
     localStorage.setItem('hue-username', name);
@@ -98,7 +125,7 @@ const App: React.FC = () => {
   const handleRecordingComplete = useCallback(async (audioBlob: Blob) => {
     setScreen(Screen.Loading);
     try {
-      const result = await evaluateSpeech(audioBlob, targetLanguage, proficiencyLevel, topic.id, challengeWords, userName || 'User', background);
+      const result = await evaluateSpeech(audioBlob, targetLanguage, proficiencyLevel, topic.id, challengeWords.map(w => w.word), userName || 'User', background);
       if (result.transcription && result.feedback) {
         setFeedback(result.feedback);
         setTranscription(result.transcription);
@@ -109,7 +136,7 @@ const App: React.FC = () => {
           feedback: result.feedback,
           date: new Date().toLocaleString(),
           targetLanguage,
-          challengeWords,
+          challengeWords: challengeWords.map(w => w.word),
           proficiencyLevel,
           background,
         };
@@ -139,7 +166,14 @@ const App: React.FC = () => {
       case Screen.Onboarding:
         return <OnboardingScreen onComplete={handleOnboardingComplete} />;
       case Screen.Recording:
-        return <RecordingScreen prompt={currentPrompt} onRecordingComplete={handleRecordingComplete} onCancel={() => navigate(Screen.Prompt)} challengeWords={challengeWords} />;
+        return <RecordingScreen
+          topic={shownTopic}
+          toggle={topicToggle}
+          challengeWords={challengeWords}
+          wordsLang={languageCode(targetLanguage)}
+          onRecordingComplete={handleRecordingComplete}
+          onCancel={() => navigate(Screen.Prompt)}
+        />;
       case Screen.Loading:
         return <LoadingScreen />;
       case Screen.Feedback:
@@ -160,9 +194,10 @@ const App: React.FC = () => {
       case Screen.Prompt:
       default:
         return <PromptScreen
-          prompt={currentPrompt}
+          topic={shownTopic}
           topicTitle={topic.title}
-          followUps={followUps}
+          toggle={topicToggle}
+          topicStatus={topicStatus}
           onStartRecording={() => {
             if (getRecordingsLeftToday() <= 0) return;
             setError(null);
@@ -176,7 +211,7 @@ const App: React.FC = () => {
           targetLanguage={targetLanguage}
           onLanguageChange={handleLanguageChange}
           challengeWords={challengeWords}
-          isLoadingWords={isLoadingWords}
+          wordsLang={languageCode(targetLanguage)}
           proficiencyLevel={proficiencyLevel}
           userName={userName || 'Guest'}
           recordings={pastRecordings}
