@@ -10,6 +10,13 @@ export const fakeCloud = () => {
   const texts = new Map<string, TextRow>();
   const sent = { sessions: 0, words: 0, recalls: 0, texts: 0 };
   let failures = 0;
+  /** Rows the "database" refuses, like a broken check constraint. */
+  let refuse: (table: string, row: unknown) => boolean = () => false;
+  const maybeRefuse = (table: string, rows: unknown[]) => {
+    if (rows.some(row => refuse(table, row))) {
+      throw Object.assign(new Error(`Saving ${table}: invalid input`), { code: '22P02' });
+    }
+  };
 
   const maybeFail = () => {
     if (failures > 0) {
@@ -22,11 +29,13 @@ export const fakeCloud = () => {
   const cloud: Cloud = {
     async upsertSessions(rows) {
       maybeFail();
+      maybeRefuse('sessions', rows);
       sent.sessions += rows.length;
       rows.forEach(row => sessions.set(`${row.user_id}|${row.client_id}`, structuredClone(row)));
     },
     async upsertWords(rows) {
       maybeFail();
+      maybeRefuse('words', rows);
       sent.words += rows.length;
       for (const row of rows) {
         const old = words.get(wordKey(row));
@@ -39,6 +48,7 @@ export const fakeCloud = () => {
     },
     async insertRecalls(rows) {
       maybeFail();
+      maybeRefuse('recalls', rows);
       sent.recalls += rows.length;
       for (const row of rows) {
         if (!words.has(wordKey(row))) throw new Error('word_recalls needs its word');
@@ -60,11 +70,12 @@ export const fakeCloud = () => {
     },
     async deleteUpTo(cutoff) {
       maybeFail();
+      // Same rule as public.clear_history: words a later recall still needs stay.
       for (const [key, row] of recalls) if (row.at <= cutoff) recalls.delete(key);
       for (const [key, row] of words) {
         if (row.updated_at > cutoff) continue;
+        if ([...recalls.values()].some(recall => wordKey(recall) === key)) continue;
         words.delete(key);
-        for (const [recallKey, recall] of recalls) if (wordKey(recall) === key) recalls.delete(recallKey);
       }
       for (const [key, row] of sessions) {
         if (row.recorded_at > cutoff) continue;
@@ -77,6 +88,8 @@ export const fakeCloud = () => {
   return {
     cloud,
     sessions, words, recalls, texts, sent,
+    /** From now on, refuse rows this returns true for. */
+    refuseWhen: (predicate: (table: string, row: unknown) => boolean) => { refuse = predicate; },
     /** The next `count` calls fail. */
     failNext: (count = 1) => { failures = count; },
   };

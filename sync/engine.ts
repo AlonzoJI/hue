@@ -19,6 +19,41 @@ const chunks = <T>(items: T[]) => {
 
 const byKey = <T extends { key: string }>(items: T[]) => new Map(items.map(item => [item.key, item]));
 
+/** The database refused the row itself (bad data or a broken rule), as opposed to a dropped connection. */
+const isRowProblem = (error: unknown) =>
+  /^(22|23)/.test(String((error as { code?: unknown } | null)?.code ?? ''));
+
+/**
+ * Sends items in chunks. If the database refuses a chunk because of a bad row, the chunk goes again
+ * row by row and the bad rows are set aside, so one row can never hold up everything else.
+ * Connection problems still throw, so the whole sync is retried later.
+ */
+const sendAll = async <T>(
+  items: T[],
+  send: (part: T[]) => Promise<void>,
+  sent: (part: T[]) => Promise<void>,
+  refused: (part: T[]) => Promise<void>,
+) => {
+  for (const part of chunks(items)) {
+    try {
+      await send(part);
+      await sent(part);
+      continue;
+    } catch (error) {
+      if (!isRowProblem(error)) throw error;
+    }
+    for (const item of part) {
+      try {
+        await send([item]);
+        await sent([item]);
+      } catch (error) {
+        if (!isRowProblem(error)) throw error;
+        await refused([item]);
+      }
+    }
+  }
+};
+
 /**
  * Saves a session on the device with its words and recall events, all marked as waiting.
  * Signed out, nothing here is ever sent: only an account's store is pushed.
@@ -40,11 +75,38 @@ export const saveLocally = async (store: OwnerStore, recordings: Recording[], no
   await store.recalls.put(recalls);
 };
 
-/** How many sessions have not reached the cloud yet. */
+/**
+ * How many sessions have not fully reached the cloud: the session itself, or one of its word
+ * events. Rows the database refused are counted by heldBackCount instead.
+ */
 export const waitingCount = async (store: OwnerStore) => {
-  const [sessions, states] = await Promise.all([store.sessions.all(), store.states.all()]);
-  const sent = new Set(states.filter(state => state.sent).map(state => state.id));
-  return sessions.filter(rec => canSync(rec) && !sent.has(rec.id)).length;
+  const [sessions, stateList, recalls] = await Promise.all([store.sessions.all(), store.states.all(), store.recalls.all()]);
+  const states = new Map(stateList.map(state => [state.id, state]));
+  const ids = new Set(sessions.map(rec => rec.id));
+  const waiting = new Set<string>();
+  for (const rec of sessions) {
+    const state = states.get(rec.id);
+    if (canSync(rec) && !state?.sent && !state?.rejected) waiting.add(rec.id);
+  }
+  for (const recall of recalls) {
+    if (!recall.sent && !recall.rejected && ids.has(recall.sessionId)) waiting.add(recall.sessionId);
+  }
+  return waiting.size;
+};
+
+/** Sessions, words, events and texts the database refused. They stay on this device only. */
+export const heldBackCount = async (store: OwnerStore) => {
+  const [states, words, recalls] = await Promise.all([store.states.all(), store.words.all(), store.recalls.all()]);
+  return states.filter(state => state.rejected || state.textRejected).length
+    + words.filter(word => word.rejected).length
+    + recalls.filter(recall => recall.rejected).length;
+};
+
+/** Sessions whose transcript and written feedback exist only on this device. */
+export const textsOnlyHereCount = async (store: OwnerStore) => {
+  const [sessions, stateList] = await Promise.all([store.sessions.all(), store.states.all()]);
+  const states = new Map(stateList.map(state => [state.id, state]));
+  return sessions.filter(rec => rec.transcription.trim() && !states.get(rec.id)?.textSent).length;
 };
 
 /**
@@ -56,39 +118,58 @@ export const push = async (store: OwnerStore, cloud: Cloud, userId: string, text
   const states = new Map(stateList.map(state => [state.id, state]));
   const stateOf = (id: string): SessionState => states.get(id) ?? { id, sent: false, textSent: false };
 
+  const putStates = async (next: SessionState[]) => {
+    await store.states.put(next);
+    next.forEach(state => states.set(state.id, state));
+  };
+
   // Sessions.
-  const waitingSessions = sessions.filter(rec => canSync(rec) && !stateOf(rec.id).sent);
-  for (const part of chunks(waitingSessions)) {
-    await cloud.upsertSessions(part.map(rec => sessionRow(rec, userId)));
-    const done = part.map(rec => ({ ...stateOf(rec.id), sent: true }));
-    await store.states.put(done);
-    done.forEach(state => states.set(state.id, state));
-  }
+  const waitingSessions = sessions.filter(rec => canSync(rec) && !stateOf(rec.id).sent && !stateOf(rec.id).rejected);
+  await sendAll(
+    waitingSessions,
+    part => cloud.upsertSessions(part.map(rec => sessionRow(rec, userId))),
+    part => putStates(part.map(rec => ({ ...stateOf(rec.id), sent: true }))),
+    part => putStates(part.map(rec => ({ ...stateOf(rec.id), rejected: true }))),
+  );
 
   // Words, plus any word a waiting recall points at, so the recall always has its word in the cloud.
-  const words = await store.words.all();
-  const recalls = (await store.recalls.all()).filter(recall => !recall.sent);
+  const words = (await store.words.all()).filter(word => !word.rejected);
+  const recalls = (await store.recalls.all()).filter(recall => !recall.sent && !recall.rejected);
   const neededKeys = new Set(recalls.map(recall => `${recall.language}|${recall.wordKey}`));
   const waitingWords = words.filter(word => !word.sent || neededKeys.has(word.key));
-  for (const part of chunks(waitingWords)) {
-    await cloud.upsertWords(part.map(word => wordRow(word, userId)));
-    await markWordsSent(store, part);
-  }
+  const refusedWords = new Set<string>();
+  await sendAll(
+    waitingWords,
+    part => cloud.upsertWords(part.map(word => wordRow(word, userId))),
+    part => markWordsSent(store, part),
+    async part => {
+      part.forEach(word => refusedWords.add(word.key));
+      await store.words.put(part.map(word => ({ ...word, rejected: true })));
+    },
+  );
 
   // Recalls point at words, so they go after them.
-  const sendable = recalls.filter(recall => words.some(word => word.key === `${recall.language}|${recall.wordKey}`));
-  for (const part of chunks(sendable)) {
-    await cloud.insertRecalls(part.map(recall => recallRow(recall, userId)));
-    await store.recalls.put(part.map(recall => ({ ...recall, sent: true })));
-  }
+  const wordKeys = new Set(words.filter(word => !refusedWords.has(word.key)).map(word => word.key));
+  const sendable = recalls.filter(recall => wordKeys.has(`${recall.language}|${recall.wordKey}`));
+  await sendAll(
+    sendable,
+    part => cloud.insertRecalls(part.map(recall => recallRow(recall, userId))),
+    part => store.recalls.put(part.map(recall => ({ ...recall, sent: true }))),
+    part => store.recalls.put(part.map(recall => ({ ...recall, rejected: true }))),
+  );
 
   // Texts, only with the person's yes, and only for sessions already in the cloud.
   if (textSync) {
-    const waitingTexts = sessions.filter(rec => stateOf(rec.id).sent && !stateOf(rec.id).textSent && rec.transcription.trim());
-    for (const part of chunks(waitingTexts)) {
-      await cloud.upsertTexts(part.map(rec => textRow(rec, userId)));
-      await store.states.put(part.map(rec => ({ ...stateOf(rec.id), textSent: true })));
-    }
+    const waitingTexts = sessions.filter(rec => {
+      const state = stateOf(rec.id);
+      return state.sent && !state.textSent && !state.textRejected && rec.transcription.trim();
+    });
+    await sendAll(
+      waitingTexts,
+      part => cloud.upsertTexts(part.map(rec => textRow(rec, userId))),
+      part => putStates(part.map(rec => ({ ...stateOf(rec.id), textSent: true }))),
+      part => putStates(part.map(rec => ({ ...stateOf(rec.id), textRejected: true }))),
+    );
   }
 };
 
@@ -100,7 +181,7 @@ const markWordsSent = async (store: OwnerStore, sentWords: LocalWord[]) => {
     return now && now.word === word.word && now.meaning === word.meaning
       && now.updatedAt === word.updatedAt && now.firstLostAt === word.firstLostAt;
   });
-  await store.words.put(unchanged.map(word => ({ ...current.get(word.key)!, sent: true })));
+  await store.words.put(unchanged.map(word => ({ ...current.get(word.key)!, sent: true, rejected: false })));
 };
 
 /** Reads the whole account and merges it in. Nothing is removed unless the pull arrived in full. */

@@ -85,6 +85,16 @@ const fail = (what: string, error: { message: string; code?: string }) => {
 };
 
 export const supabaseCloud = (client: SupabaseClient, userId: string): Cloud => {
+  /**
+   * The browser's sign-in can change under a running sync (another person signs in, another tab signs
+   * out). Every call checks first, so one person's sync never reads or writes under another's sign-in,
+   * and an empty read is never mistaken for "deleted elsewhere".
+   */
+  const ensureOwner = async () => {
+    const { data } = await client.auth.getSession();
+    if (data.session?.user.id !== userId) throw new Error('This browser is no longer signed in as this account.');
+  };
+
   /** Every row of a table for this account, page by page, in key order. */
   // The project's tsconfig is not strict, where zod marks every field optional in its output types.
   // The schemas check every field at run time, so the parsed rows are typed by the row interfaces.
@@ -104,14 +114,17 @@ export const supabaseCloud = (client: SupabaseClient, userId: string): Cloud => 
 
   return {
     async upsertSessions(rows: SessionRow[]) {
+      await ensureOwner();
       const { error } = await client.from('sessions').upsert(rows, { onConflict: 'user_id,client_id' });
       if (error) throw fail('Saving sessions', error);
     },
     async upsertWords(rows: WordRow[]) {
+      await ensureOwner();
       const { error } = await client.from('words').upsert(rows, { onConflict: 'user_id,language,word_key' });
       if (error) throw fail('Saving words', error);
     },
     async insertRecalls(rows: RecallRow[]) {
+      await ensureOwner();
       const { error } = await client.from('word_recalls').upsert(rows, {
         onConflict: 'user_id,language,word_key,session_client_id,kind',
         ignoreDuplicates: true,
@@ -119,10 +132,12 @@ export const supabaseCloud = (client: SupabaseClient, userId: string): Cloud => 
       if (error) throw fail('Saving word history', error);
     },
     async upsertTexts(rows: TextRow[]) {
+      await ensureOwner();
       const { error } = await client.from('session_texts').upsert(rows, { onConflict: 'user_id,client_id' });
       if (error) throw fail('Saving transcripts', error);
     },
     async pullAll(): Promise<CloudSnapshot> {
+      await ensureOwner();
       const [sessions, words, recalls, texts] = await Promise.all([
         readAll<SessionRow>('sessions', SESSION_COLUMNS, ['client_id'], sessionSchema),
         readAll<WordRow>('words', 'user_id,language,word_key,word,meaning,first_lost_at,updated_at', ['language', 'word_key'], wordSchema),
@@ -130,18 +145,15 @@ export const supabaseCloud = (client: SupabaseClient, userId: string): Cloud => 
           ['language', 'word_key', 'session_client_id', 'kind'], recallSchema),
         readAll<TextRow>('session_texts', 'user_id,client_id,transcription,details', ['client_id'], textSchema),
       ]);
+      // Checked again after reading: rows read under someone else's sign-in would all be missing.
+      await ensureOwner();
       return { sessions, words, recalls, texts };
     },
     async deleteUpTo(cutoff: string) {
-      const steps = [
-        () => client.from('word_recalls').delete().eq('user_id', userId).lte('at', cutoff),
-        () => client.from('words').delete().eq('user_id', userId).lte('updated_at', cutoff),
-        () => client.from('sessions').delete().eq('user_id', userId).lte('recorded_at', cutoff),
-      ];
-      for (const step of steps) {
-        const { error } = await step();
-        if (error) throw fail('Clearing history', error);
-      }
+      await ensureOwner();
+      // One transaction on the server, which also refuses unless the caller is this account.
+      const { error } = await client.rpc('clear_history', { p_user_id: userId, p_cutoff: cutoff });
+      if (error) throw fail('Clearing history', error);
     },
   };
 };

@@ -34,9 +34,9 @@ export const createRunner = (deps: RunnerDeps) => {
   const base = deps.baseDelayMs ?? 5_000;
 
   const once = async (userId: string): Promise<boolean> => {
-    const cloud = await deps.cloudFor(userId);
-    if (!cloud || stopped.has(userId)) return false;
     try {
+      const cloud = await deps.cloudFor(userId);
+      if (!cloud || stopped.has(userId)) return false;
       await withLock(`hue-sync:${userId}`, async () => {
         if (stopped.has(userId)) return;
         await syncOnce(deps.storeFor(userId), cloud, userId, await deps.textSyncFor(userId));

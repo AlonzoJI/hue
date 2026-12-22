@@ -7,6 +7,10 @@ export interface SessionState {
   id: string;
   sent: boolean;
   textSent: boolean;
+  /** The database refused this session. It stays on the device and is not sent again. */
+  rejected?: boolean;
+  /** The database refused this session's texts. */
+  textRejected?: boolean;
 }
 
 /** A word that got away, as this device knows it. `key` is `${language}|${wordKey}`. */
@@ -20,6 +24,8 @@ export interface LocalWord {
   /** When this device last changed the word or meaning. The newer change wins across devices. */
   updatedAt: string;
   sent: boolean;
+  /** The database refused this word. It stays on the device and is not sent again. */
+  rejected?: boolean;
 }
 
 export type RecallKind = 'lost' | 'used';
@@ -33,6 +39,8 @@ export interface LocalRecall {
   kind: RecallKind;
   at: string;
   sent: boolean;
+  /** The database refused this event. It stays on the device and is not sent again. */
+  rejected?: boolean;
 }
 
 export interface MetaEntry {
@@ -136,6 +144,9 @@ export interface Cloud {
   upsertTexts: (rows: TextRow[]) => Promise<void>;
   /** Reads every row. Throws unless every page arrived. */
   pullAll: () => Promise<CloudSnapshot>;
-  /** Deletes sessions, words and recalls up to a time. Texts go with their sessions. */
+  /**
+   * Deletes sessions and recalls up to a time, and words nothing later needs. Texts go with their
+   * sessions. Refused unless the signed-in person is this account.
+   */
   deleteUpTo: (cutoff: string) => Promise<void>;
 }

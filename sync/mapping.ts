@@ -8,6 +8,15 @@ import type {
   LocalRecall, LocalWord, RecallKind, RecallRow, SessionRow, TextDetails, TextRow, WordRow,
 } from './types';
 
+/**
+ * The first `max` characters, counted the way the database counts them (code points), so a cut never
+ * splits an emoji or other character in two and makes a row the database refuses.
+ */
+export const clip = (text: string, max: number) => {
+  const chars = Array.from(text);
+  return chars.length <= max ? text : chars.slice(0, max).join('');
+};
+
 // Turns Recordings into cloud rows and back. Only sessions_texts rows may carry what the person
 // said or the written feedback; everything else is numbers, dates, Hue's own words and meanings.
 
@@ -52,7 +61,7 @@ export const sessionRow = (rec: Recording, userId: string): SessionRow => {
     language: rec.targetLanguage,
     stage: normalizeStage(rec.proficiencyLevel),
     topic_id: topicId,
-    prompt_en: rec.prompt ? rec.prompt.slice(0, 400) : null,
+    prompt_en: rec.prompt ? clip(rec.prompt, 400) : null,
     overall_score: score(feedback.overallScore),
     grammar_score: score(feedback.grammar.score),
     pronunciation_score: score(feedback.pronunciation.score),
@@ -66,7 +75,8 @@ export const sessionRow = (rec: Recording, userId: string): SessionRow => {
     target_wpm: metrics?.targetWordsPerMinute == null ? null : Math.min(99999.9, tenth(metrics.targetWordsPerMinute)),
     on_topic: metrics ? metrics.onTopic : null,
     scoring_version: metrics ? count(metrics.scoringVersion) : null,
-    challenge_words: (feedback.challengeWordsUsed ?? []).map(item => ({ word: item.word, used: !!item.used })),
+    // The database allows at most 20 practice words per session.
+    challenge_words: (feedback.challengeWordsUsed ?? []).slice(0, 20).map(item => ({ word: clip(item.word, 60), used: !!item.used })),
     strip_lengths: strip.lengths,
     strip_lost: strip.lost,
   };
@@ -88,7 +98,7 @@ export const wordsFromRecording = (rec: Recording, now: string): LocalWord[] =>
       language: rec.targetLanguage,
       wordKey,
       word: gap.word.trim(),
-      meaning: gap.meaning.trim().slice(0, MAX_MEANING),
+      meaning: clip(gap.meaning.trim(), MAX_MEANING),
       firstLostAt: new Date(rec.id).toISOString(),
       updatedAt: now,
       sent: false,
@@ -157,7 +167,7 @@ export const textRow = (rec: Recording, userId: string): TextRow => {
     gaps: (feedback.gaps ?? []).map(gap => ({ word: gap.word, said: gap.said, example: gap.example })),
     practice: (feedback.challengeWordsUsed ?? []).map(item => ({ word: item.word, feedback: item.feedback ?? '' })),
   };
-  return { user_id: userId, client_id: rec.id, transcription: rec.transcription.slice(0, 20000), details };
+  return { user_id: userId, client_id: rec.id, transcription: clip(rec.transcription, 20000), details };
 };
 
 /** The English question for a session from the cloud: from its topic, else the saved English text. */

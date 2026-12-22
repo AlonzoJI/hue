@@ -107,7 +107,12 @@ export const planMerge = (local: LocalSnapshot, cloud: CloudSnapshot): MergePlan
       continue;
     }
     const state = states.get(row.client_id);
-    if (!state?.sent) putStates.push({ id: row.client_id, sent: true, textSent: state?.textSent ?? false });
+    // This device thinks its text is in the cloud, but the cloud has none: text sync was turned off
+    // and on again somewhere. Send it again, while text sync is on.
+    const textMissing = !!state?.textSent && !text && !!mine.transcription.trim();
+    if (!state?.sent || textMissing) {
+      putStates.push({ ...state, id: row.client_id, sent: true, textSent: textMissing ? false : state?.textSent ?? false });
+    }
     // A session that came without its transcript picks it up once texts are synced.
     if (text && !mine.transcription.trim()) {
       addSessions.push(recordingFromCloud(row, merged, cloud.recalls, text));
