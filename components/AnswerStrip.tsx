@@ -6,7 +6,8 @@ import { color } from '../ui/theme';
 /**
  * Sizes from the design.
  * - small: the last session on the practice screen (bars 20px high).
- * - row: one line in History, cut off at the edge instead of wrapping (22px).
+ * - row: one line in History that never wraps (22px). When the line is too narrow, every bar
+ *   shrinks by the same share, so the whole answer and its lost words stay in view.
  * - large: the review (34px).
  */
 const SIZES = {
@@ -54,18 +55,23 @@ const AnswerStrip: React.FC<Props> = ({ transcript, gaps, lang, size = 'small', 
         minWidth: 0,
       }}
     >
-      {words.map((word, i) => (
-        <span
-          key={i}
-          style={{
-            display: 'block',
-            flex: 'none',
-            height: s.height,
-            width: Math.min(word.units, MAX_UNITS) * s.perUnit + s.base,
-            background: word.lost ? color.marigold : color.ink,
-          }}
-        />
-      ))}
+      {words.map((word, i) => {
+        const width = Math.min(word.units, MAX_UNITS) * s.perUnit + s.base;
+        return (
+          <span
+            key={i}
+            style={{
+              display: 'block',
+              // Wrapping strips keep their sizes. A single line shrinks in proportion instead of hiding words.
+              flex: s.wrap ? 'none' : `0 1 ${width}px`,
+              minWidth: s.wrap ? undefined : 1,
+              height: s.height,
+              width,
+              background: word.lost ? color.marigold : color.ink,
+            }}
+          />
+        );
+      })}
     </div>
   );
 };
