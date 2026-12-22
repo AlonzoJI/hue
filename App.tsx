@@ -58,7 +58,7 @@ const App: React.FC = () => {
 
   const fetchWords = useCallback(async () => {
     setIsLoadingWords(true);
-    setError(null);
+    // Leave any scoring error in place: this runs every time the practice screen opens.
     try {
       const words = await getChallengeWords(currentPrompt, targetLanguage, proficiencyLevel);
       setChallengeWords(words);

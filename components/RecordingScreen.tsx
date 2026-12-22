@@ -12,7 +12,7 @@ interface Props {
 const BARS = ['bar1','bar2','bar3','bar4','bar5','bar6','bar7','bar8','bar9','bar10','bar11','bar12'];
 
 const RecordingScreen: React.FC<Props> = ({ prompt, challengeWords, onRecordingComplete, onCancel }) => {
-  const { isRecording, startRecording, stopRecording, error } = useRecorder({ onRecordingComplete });
+  const { isRecording, startRecording, stopRecording, cancelRecording, error } = useRecorder({ onRecordingComplete });
   const [seconds, setSeconds] = useState(0);
 
   useEffect(() => { startRecording(); }, []);
@@ -27,7 +27,8 @@ const RecordingScreen: React.FC<Props> = ({ prompt, challengeWords, onRecordingC
     `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
 
   const handleStop = () => { if (isRecording) stopRecording(); };
-  const handleCancel = () => { if (isRecording) stopRecording(); onCancel(); };
+  // Back throws the recording away instead of sending it for scoring.
+  const handleCancel = () => { cancelRecording(); onCancel(); };
 
   return (
     <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: C.bg }}>
