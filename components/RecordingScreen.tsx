@@ -1,10 +1,10 @@
-import React, { useEffect, useState } from 'react';
-import { C, F, NavBar, Label } from './IOSFrame';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRecorder } from '../hooks/useRecorder';
 import { ChallengeWord, ShownTopic, TopicToggle } from '../types';
-import { MixNote, TopicCard, WordChips } from './TopicCard';
-
-// Owned by agent B. Still the old look; rebuild it with the Recording design.
+import { ErrorText, Pill, TextButton } from '../ui/parts';
+import { LiveSound } from './recording/LiveSound';
+import { formatClock } from './recording/level';
+import './recording/recording.css';
 
 export interface RecordingScreenProps {
   topic: ShownTopic;
@@ -18,96 +18,108 @@ export interface RecordingScreenProps {
   onCancel: () => void;
 }
 
-const BARS = ['bar1','bar2','bar3','bar4','bar5','bar6','bar7','bar8','bar9','bar10','bar11','bar12'];
+/** Space on a focused control belongs to that control, not to the shortcut. */
+const isControl = (target: EventTarget | null) =>
+  target instanceof Element
+  && !!target.closest('button, a[href], input, textarea, select, summary, [contenteditable=""], [contenteditable="true"], [role="button"]');
 
-const RecordingScreen: React.FC<RecordingScreenProps> = ({ topic, toggle, words: challengeWords, wordsLang, onRecordingComplete, onCancel }) => {
-  const { isRecording, startRecording, stopRecording, cancelRecording, error } = useRecorder({ onRecordingComplete });
+const RecordingScreen: React.FC<RecordingScreenProps> = ({
+  topic, toggle, words, wordsLang, targetLanguage, onRecordingComplete, onCancel,
+}) => {
+  const {
+    isRecording, startRecording, stopRecording, cancelRecording, error, readLevel, readElapsedSeconds,
+  } = useRecorder({ onRecordingComplete });
   const [seconds, setSeconds] = useState(0);
+  // Set once the person finishes or cancels, so a second key or click does nothing.
+  const leavingRef = useRef(false);
 
-  useEffect(() => { startRecording(); }, []);
+  useEffect(() => { startRecording(); }, [startRecording]);
+  // Start at the question, not wherever the practice page was scrolled to.
+  useEffect(() => { window.scrollTo(0, 0); }, []);
 
   useEffect(() => {
     if (!isRecording) return;
-    const t = setInterval(() => setSeconds(s => s + 1), 1000);
-    return () => clearInterval(t);
-  }, [isRecording]);
+    const update = () => setSeconds(Math.floor(readElapsedSeconds()));
+    update();
+    const timer = setInterval(update, 250);
+    return () => clearInterval(timer);
+  }, [isRecording, readElapsedSeconds]);
 
-  const fmt = (s: number) =>
-    `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+  const finish = useCallback(() => {
+    if (!isRecording || leavingRef.current) return;
+    leavingRef.current = true;
+    stopRecording();
+  }, [isRecording, stopRecording]);
 
-  const handleStop = () => { if (isRecording) stopRecording(); };
-  // Back throws the recording away instead of sending it for scoring.
-  const handleCancel = () => { cancelRecording(); onCancel(); };
+  const cancel = useCallback(() => {
+    if (leavingRef.current) return;
+    leavingRef.current = true;
+    cancelRecording();
+    onCancel();
+  }, [cancelRecording, onCancel]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey) return;
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        cancel();
+      } else if ((event.key === ' ' || event.code === 'Space') && !isControl(event.target)) {
+        event.preventDefault();
+        finish();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [cancel, finish]);
+
+  const followUps = topic.followUps.join(' ');
 
   return (
-    <div className="fade-in" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: C.bg }}>
-      <NavBar title="Recording" onBack={handleCancel} backLabel="Back" />
+    <div className="rec fade-in">
+      <main className="rec-main">
+        <button type="button" className="rec-cancel" onClick={cancel}>Cancel</button>
 
-      <div className="screen-scroll" style={{ flex: 1, padding: '16px 24px 24px', display: 'flex', flexDirection: 'column' }}>
-        <TopicCard label="Topic" prompt={topic.prompt} followUps={topic.followUps} lang={topic.lang} toggle={toggle} promptSize={19} />
+        <div className="rec-question">
+          <h1 lang={topic.lang} dir="auto" className="t-headline">
+            {topic.prompt}
+            {followUps && <>{' '}<span className="soft">{followUps}</span></>}
+          </h1>
+          {toggle && <TextButton onClick={toggle.onClick}>{toggle.label}</TextButton>}
+        </div>
 
-        {/* Challenge words */}
-        {challengeWords.length > 0 && (
-          <div style={{ marginBottom: 12 }}>
-            <Label style={{ marginBottom: 10 }}>Try using</Label>
-            <WordChips words={challengeWords} lang={wordsLang} />
+        {error && (
+          <div>
+            <ErrorText>{error}</ErrorText>
+            <TextButton onClick={startRecording}>Try again</TextButton>
           </div>
         )}
-        <MixNote style={{ marginBottom: 24 }} />
 
-        {/* Visualizer */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 32 }}>
-          {/* Timer */}
-          <div style={{ textAlign: 'center' }}>
-            <p style={{ fontFamily: F.mono, fontSize: 42, fontWeight: 700, letterSpacing: 2, color: C.text }}>
-              {fmt(seconds)}
-            </p>
-            <p style={{ fontSize: 13, color: C.textMuted, marginTop: 4 }}>
-              {isRecording ? 'Recording in progress' : 'Processing...'}
-            </p>
-          </div>
+        {words.length > 0 && (
+          <ul className="rec-words t-lead" aria-label="Words to try">
+            {words.map(item => <li key={item.word} lang={wordsLang} dir="auto">{item.word}</li>)}
+          </ul>
+        )}
 
-          {/* Waveform */}
-          {isRecording && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, height: 40 }}>
-              {BARS.map((b, i) => (
-                <div key={i} className={b} style={{
-                  width: 4, borderRadius: 2, minHeight: 4,
-                  background: i % 3 === 0 ? C.blue : i % 3 === 1 ? C.purple : C.border,
-                }} />
-              ))}
+        <p className="rec-tip t-large muted">
+          Stuck on a word? Say it in any language, then go back to {targetLanguage}.
+        </p>
+      </main>
+
+      <aside className="rec-panel" aria-label="Recording">
+        <div className="rec-panel-inner">
+          <p className="rec-timer">
+            <span className="sr-only">Time so far </span>{formatClock(seconds)}
+          </p>
+          <LiveSound className="rec-bars" readLevel={readLevel} active={isRecording} />
+          {!error && (
+            <div className="rec-finish">
+              <Pill onClick={finish} disabled={!isRecording} aria-keyshortcuts="Space">I'm done</Pill>
+              <span className="rec-key-hint">or press space</span>
             </div>
           )}
-
-          {/* Stop button */}
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            {isRecording && (
-              <div className="pulse-ring" style={{
-                position: 'absolute', width: 72, height: 72, borderRadius: '50%',
-                background: 'transparent', border: `2px solid ${C.red}`, opacity: 0.4,
-                pointerEvents: 'none',
-              }} />
-            )}
-            <button
-              onClick={handleStop}
-              style={{
-                width: 72, height: 72, borderRadius: '50%', background: C.red,
-                border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center',
-                justifyContent: 'center', transition: 'transform 0.1s',
-              }}
-              onMouseDown={e => (e.currentTarget.style.transform = 'scale(0.95)')}
-              onMouseUp={e => (e.currentTarget.style.transform = 'scale(1)')}
-            >
-              <svg width="24" height="24" viewBox="0 0 24 24" fill="#fff">
-                <rect x="5" y="5" width="14" height="14" rx="2"/>
-              </svg>
-            </button>
-          </div>
-
-          {error && <p style={{ fontSize: 13, color: C.red, textAlign: 'center' }}>{error}</p>}
-          <p style={{ fontSize: 13, color: C.textMuted }}>Tap to stop recording</p>
         </div>
-      </div>
+      </aside>
     </div>
   );
 };

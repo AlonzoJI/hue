@@ -1,0 +1,54 @@
+/* The recording screen. It fills the page without the app menu. Desktop: question left, marigold panel right. */
+.rec { min-height: 100dvh; display: flex; align-items: stretch; background: var(--bg); }
+.rec-main {
+  flex: 1 1 0; min-width: 0; padding: 34px 56px 44px 40px;
+  display: flex; flex-direction: column; gap: 44px;
+}
+.rec-cancel {
+  align-self: flex-start; min-height: 44px; padding: 10px 0; font-weight: 500; color: var(--ink);
+}
+.rec-cancel:hover { color: var(--muted); }
+.rec-question { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
+.rec-question h1 { max-width: 640px; overflow-wrap: anywhere; }
+.rec-words { display: flex; flex-direction: column; gap: 8px; list-style: none; overflow-wrap: anywhere; }
+.rec-tip { margin-top: auto; max-width: 480px; }
+
+.rec-panel { flex: 0 0 clamp(320px, 36vw, 440px); background: var(--marigold); color: var(--ink); }
+/* The panel's contents stay in view if the question is long enough to scroll the page. */
+.rec-panel-inner {
+  position: sticky; top: 0; height: 100dvh; min-height: 360px; padding: 34px 40px 44px;
+  display: flex; flex-direction: column; justify-content: space-between; gap: 32px;
+}
+.rec-timer { font-size: 72px; line-height: 76px; font-weight: 500; letter-spacing: -0.045em; font-variant-numeric: tabular-nums; }
+.rec-bars { display: block; width: 100%; flex: 0 1 260px; min-height: 64px; color: var(--ink); }
+.rec-finish { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; }
+
+/* Narrow desktops and tablets: less padding so the question keeps room. */
+@media (min-width: 760px) and (max-width: 1023px) {
+  .rec-main { padding: 34px 32px 44px; }
+  .rec-panel-inner { padding: 34px 32px 44px; }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .rec-key-hint { display: none; }
+}
+
+/* Phones: the question scrolls under a short panel that stays at the bottom, so "I'm done" is always in reach. */
+@media (max-width: 759px) {
+  .rec { flex-direction: column; }
+  .rec-main { flex: 1 0 auto; padding: 16px 22px 28px; gap: 22px; }
+  .rec-question h1 { font-size: 26px; line-height: 31px; letter-spacing: -0.028em; }
+  .rec-words { gap: 4px; }
+  .rec-words.t-lead { font-size: 19px; line-height: 26px; letter-spacing: -0.015em; }
+  .rec-tip.t-large { font-size: 16px; line-height: 24px; }
+  .rec-panel { flex: 0 0 auto; position: sticky; bottom: 0; z-index: 1; }
+  .rec-panel-inner {
+    position: static; height: auto; min-height: 0;
+    padding: 16px 22px calc(18px + env(safe-area-inset-bottom));
+    display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 14px 18px;
+  }
+  .rec-timer { font-size: 44px; line-height: 48px; letter-spacing: -0.04em; }
+  .rec-bars { height: 48px; min-height: 0; }
+  .rec-finish { grid-column: 1 / -1; }
+  .rec-finish .pill { flex: 1 1 auto; }
+}
