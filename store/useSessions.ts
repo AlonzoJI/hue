@@ -1,12 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import type { Recording } from '../types';
 import type { Account } from '../account/types';
 import { ownerOf } from '../account/types';
-import { clearAllRecordingsFromDB, getRecordingsFromDB, initDB, saveRecordingToDB } from '../services/db';
-import { normalizeStage } from '../utils/learner';
-import { newestFirst } from '../utils/sessions';
+import { addSession, clearSessions, getState, setOwner, subscribe } from './sessionStore';
 
-// Owned by the sync work. This first version keeps today's behaviour: one store in this browser.
+// Each owner has its own store on the device: this browser signed out, or one per account.
+// Signed in, sessions also sync with the account in the background (see sync/).
 
 export interface SessionsApi {
   /** False until the sessions for the current owner have loaded. */
@@ -21,35 +20,17 @@ export interface SessionsApi {
 
 export const useSessions = (account: Account): SessionsApi => {
   const owner = ownerOf(account);
-  const [ready, setReady] = useState(false);
-  const [sessions, setSessions] = useState<Recording[]>([]);
+  const state = useSyncExternalStore(subscribe, getState);
 
-  useEffect(() => {
-    if (owner === undefined) return;
-    let cancelled = false;
-    (async () => {
-      try {
-        await initDB();
-        const recordings = await getRecordingsFromDB();
-        // Recordings saved before the relearner stages keep opening, with their old level mapped.
-        const migrated = recordings.map(rec => ({ ...rec, proficiencyLevel: normalizeStage(rec.proficiencyLevel) }));
-        if (!cancelled) setSessions(newestFirst(migrated));
-      } finally {
-        if (!cancelled) setReady(true);
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [owner]);
+  // Undefined while the account loads: wait, and read nothing.
+  useEffect(() => { void setOwner(owner); }, [owner]);
 
-  const addSession = useCallback(async (recording: Recording) => {
-    await saveRecordingToDB(recording);
-    setSessions(prev => [recording, ...prev]);
-  }, []);
-
-  const clearSessions = useCallback(async () => {
-    await clearAllRecordingsFromDB();
-    setSessions([]);
-  }, []);
-
-  return { ready, sessions, addSession, clearSessions };
+  // Until the store has switched, show nothing rather than the previous owner's sessions.
+  const current = state.owner === owner;
+  return {
+    ready: current && state.ready,
+    sessions: current ? state.sessions : [],
+    addSession,
+    clearSessions,
+  };
 };
