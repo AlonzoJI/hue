@@ -1,6 +1,7 @@
 // Fails when the browser build contains a secret key, a Gemini key or test data.
 // Run after `npm run build`. Reports which rule matched and where, never the value.
 import { readdirSync, readFileSync, statSync, existsSync } from 'node:fs';
+import { gunzipSync } from 'node:zlib';
 import { join } from 'node:path';
 
 const DIST = 'dist';
@@ -19,16 +20,27 @@ const walk = dir => {
 };
 walk(DIST);
 
-// Values of server-only settings from every env file here, so the exact secret is looked for too.
+// Values of server-only settings, so the exact secret is looked for too: from every env file here,
+// and from the environment itself, which is where they are on Vercel and in CI.
 const SERVER_ONLY = ['SUPABASE_SECRET_KEY', 'GEMINI_API_KEY', 'IP_HASH_SALT', 'VERCEL_OIDC_TOKEN', 'SUPABASE_SERVICE_ROLE_KEY'];
+const MIN_SECRET_LENGTH = 8;
 const secretValues = [];
-for (const name of readdirSync('.').filter(file => file.startsWith('.env'))) {
-  for (const line of readFileSync(name, 'utf8').split('\n')) {
-    const match = line.match(/^([A-Z_]+)=["']?(.*?)["']?$/);
-    if (match && SERVER_ONLY.includes(match[1]) && match[2].length >= 12) {
-      secretValues.push({ label: `${match[1]} from ${name}`, value: match[2] });
-    }
+const addSecret = (name, value, from) => {
+  if (SERVER_ONLY.includes(name) && value.length >= MIN_SECRET_LENGTH) {
+    secretValues.push({ label: `${name} from ${from}`, value });
+    // Also as base64, in case it was encoded on its way into the bundle.
+    secretValues.push({ label: `${name} from ${from}, base64`, value: Buffer.from(value).toString('base64') });
   }
+};
+for (const name of readdirSync('.').filter(file => file.startsWith('.env'))) {
+  for (const line of readFileSync(name, 'utf8').split(/\r?\n/)) {
+    // KEY=value, export KEY=value, spaces around =, quotes.
+    const match = line.match(/^\s*(?:export\s+)?([A-Z_]+)\s*=\s*(.*?)\s*$/);
+    if (match) addSecret(match[1], match[2].replace(/^(["'])(.*)\1$/, '$2'), name);
+  }
+}
+for (const name of SERVER_ONLY) {
+  if (process.env[name]) addSecret(name, process.env[name], 'the environment');
 }
 
 const jwtRoles = text =>
@@ -53,7 +65,9 @@ const RULES = [
 
 let problems = 0;
 for (const file of files) {
-  const text = readFileSync(file, 'utf8');
+  const raw = readFileSync(file);
+  // Compressed copies are checked by their contents.
+  const text = file.endsWith('.gz') ? gunzipSync(raw).toString('utf8') : raw.toString('utf8');
   for (const rule of RULES) {
     if (rule.test(text)) {
       console.error(`Found ${rule.label} in ${file}`);

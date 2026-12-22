@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build && node scripts/check-build.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "test": "node --import tsx --test utils/strip.test.ts components/recording/level.test.ts components/review/reviewCopy.test.ts utils/wav.test.ts server/fakeGemini.test.ts account/returnUrl.test.ts account/offer.test.ts account/emailLink.test.ts sync/mapping.test.ts sync/engine.test.ts sync/runner.test.ts server/usage.test.ts account/exportData.test.ts sync/reviewFixes.test.ts server/limitKey.test.ts",
