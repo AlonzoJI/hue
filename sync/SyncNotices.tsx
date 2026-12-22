@@ -19,7 +19,10 @@ const SyncNotices: React.FC = () => {
   const heldUp = !state.online || state.syncFailed;
   const clearWaiting = state.clearPending && heldUp;
   const sessionsWaiting = state.waiting > 0 && heldUp;
-  if (offer === 0 && !clearWaiting && !sessionsWaiting) return null;
+  // Online but failing again and again: say so, rather than retrying out of sight forever.
+  const stuck = state.online && state.failedInARow >= 3;
+  const heldBack = state.heldBack > 0;
+  if (offer === 0 && !clearWaiting && !sessionsWaiting && !stuck && !heldBack) return null;
 
   const add = async () => {
     setAdding(true);
@@ -60,6 +63,16 @@ const SyncNotices: React.FC = () => {
         <Note role="status">
           {state.waiting === 1 ? 'One session is' : `${state.waiting} sessions are`} saved here and not in your
           account yet. {state.online ? 'Hue will keep trying.' : "They'll go up when you're back online."}
+        </Note>
+      )}
+      {stuck && !sessionsWaiting && (
+        <Note role="status">
+          Hue can't reach your account right now. Everything is still saved in this browser, and Hue will keep trying.
+        </Note>
+      )}
+      {heldBack && (
+        <Note role="status">
+          Some practice couldn't be saved to your account. It's still in this browser, and you can download it from Profile.
         </Note>
       )}
     </div>

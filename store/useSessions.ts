@@ -16,6 +16,8 @@ export interface SessionsApi {
   addSession: (recording: Recording) => Promise<void>;
   /** Deletes every session for the current owner. */
   clearSessions: () => Promise<void>;
+  /** Another tab running an older Hue keeps sessions from opening. */
+  blocked: boolean;
 }
 
 export const useSessions = (account: Account): SessionsApi => {
@@ -32,5 +34,6 @@ export const useSessions = (account: Account): SessionsApi => {
     sessions: current ? state.sessions : [],
     addSession,
     clearSessions,
+    blocked: state.blocked,
   };
 };

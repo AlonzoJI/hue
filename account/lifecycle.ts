@@ -1,7 +1,23 @@
 // Hooks that let sign-in, sync and data controls work together without importing each other.
 // Sign-in (account/AccountContext.tsx) runs them; sync and data controls register handlers.
 
-type BeforeSignOut = () => Promise<{ unsynced: number }>;
+/** What would be lost from this browser by signing out now. */
+export interface SignOutCheck {
+  /** Sessions not fully in the account yet. */
+  unsynced: number;
+  /** A clear of the history that has not reached the account yet. */
+  clearPending: boolean;
+  /** Sessions whose transcript and written feedback are only on this browser. */
+  textsOnlyHere: number;
+}
+
+export const NOTHING_TO_LOSE: SignOutCheck = { unsynced: 0, clearPending: false, textsOnlyHere: 0 };
+
+/** True when signing out would remove something that exists only on this browser. */
+export const signOutLosesData = (check: SignOutCheck) =>
+  check.unsynced > 0 || check.clearPending || check.textsOnlyHere > 0;
+
+type BeforeSignOut = () => Promise<SignOutCheck>;
 type AccountGone = (userId: string) => Promise<void>;
 type TextSyncChanged = (userId: string, on: boolean) => void;
 
@@ -17,7 +33,11 @@ export const onBeforeSignOut = (handler: BeforeSignOut) => {
 
 export const runBeforeSignOut = async () => {
   const results = await Promise.all([...beforeSignOut].map(handler => handler()));
-  return { unsynced: results.reduce((sum, result) => sum + result.unsynced, 0) };
+  return results.reduce<SignOutCheck>((total, result) => ({
+    unsynced: total.unsynced + result.unsynced,
+    clearPending: total.clearPending || result.clearPending,
+    textsOnlyHere: total.textsOnlyHere + result.textsOnlyHere,
+  }), NOTHING_TO_LOSE);
 };
 
 /** After signing out or deleting the account: remove that account's data from this browser. */

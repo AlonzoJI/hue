@@ -2,7 +2,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import type { Session } from '@supabase/supabase-js';
 import { supabase } from '../lib/supabase';
 import type { Account } from './types';
-import { runAccountGone, runBeforeSignOut } from './lifecycle';
+import { runAccountGone, runBeforeSignOut, signOutLosesData, type SignOutCheck } from './lifecycle';
 import { clearDeviceSettings } from './deviceSettings';
 import { emailLinkErrorText } from './emailLink';
 import {
@@ -17,8 +17,8 @@ export interface AccountNotice {
 export type SignOutState =
   | { step: 'idle' }
   | { step: 'checking' }
-  /** Some sessions have not reached the account yet. The person decides. */
-  | { step: 'unsynced'; unsynced: number }
+  /** Signing out would remove something that exists only on this browser. The person decides. */
+  | { step: 'unsynced'; check: SignOutCheck }
   | { step: 'signing-out' };
 
 export type SendEmailLinkResult = { ok: true } | { ok: false; message: string };
@@ -82,6 +82,18 @@ const accountFrom = (session: Session | null): Account => (session?.user
 
 const currentRoute = () => (window.location.hash.startsWith('#/') ? window.location.hash : '#/practice');
 
+/**
+ * Removes an account's data and this browser's learner settings, then starts fresh, so the next
+ * person who uses this browser sees nothing of the last one.
+ */
+const leaveBrowser = async (userId: string | null) => {
+  if (userId) await runAccountGone(userId);
+  clearDeviceSettings(localStorage);
+  localStorage.removeItem(RETURN_ROUTE_KEY);
+  // A full reload, so App reads the cleared settings and nothing from this account stays in memory.
+  restartAtPractice();
+};
+
 const restartAtPractice = () => {
   window.history.replaceState(null, '', '/#/practice');
   window.location.reload();
@@ -94,6 +106,7 @@ export const AccountProvider: React.FC<{ children: React.ReactNode }> = ({ child
   );
   const [signOutState, setSignOutState] = useState<SignOutState>({ step: 'idle' });
   const signingOutHere = useRef(false);
+  const lastUserId = useRef<string | null>(null);
 
   useEffect(() => {
     if (!supabase) return;
@@ -101,11 +114,15 @@ export const AccountProvider: React.FC<{ children: React.ReactNode }> = ({ child
     let active = true;
     const { data } = auth.onAuthStateChange((event, session) => {
       if (!active) return;
-      if (event === 'SIGNED_OUT' && !signingOutHere.current && localStorage.getItem('hue-username') === null) {
-        // Another tab signed out and cleared this browser. Start fresh here too.
-        restartAtPractice();
+      if (event === 'SIGNED_OUT' && !signingOutHere.current) {
+        // Signed out somewhere other than this tab: another tab, or Supabase ended the session (for
+        // example the account was deleted or signed out everywhere). Clear this browser the same way.
+        // Deferred, because Supabase calls must not run inside this callback.
+        const userId = lastUserId.current;
+        setTimeout(() => { void leaveBrowser(userId); }, 0);
         return;
       }
+      lastUserId.current = session?.user.id ?? null;
       setAccount(accountFrom(session));
     });
 
@@ -175,19 +192,15 @@ export const AccountProvider: React.FC<{ children: React.ReactNode }> = ({ child
     signingOutHere.current = true;
     // Local scope: other browsers and devices stay signed in. The local session goes even if the server is unreachable.
     await supabase.auth.signOut({ scope: 'local' });
-    await runAccountGone(userId);
-    clearDeviceSettings(localStorage);
-    localStorage.removeItem(RETURN_ROUTE_KEY);
-    // A full reload, so App reads the cleared settings and nothing from this account stays in memory.
-    restartAtPractice();
+    await leaveBrowser(userId);
   }, [account]);
 
   const signOut = useCallback(async () => {
     if (account.status !== 'signed-in') return;
     setSignOutState({ step: 'checking' });
-    const { unsynced } = await runBeforeSignOut();
-    if (unsynced > 0) {
-      setSignOutState({ step: 'unsynced', unsynced });
+    const check = await runBeforeSignOut();
+    if (signOutLosesData(check)) {
+      setSignOutState({ step: 'unsynced', check });
       return;
     }
     await confirmSignOut();

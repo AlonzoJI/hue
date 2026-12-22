@@ -1,11 +1,11 @@
 import type { Recording } from '../types';
 import type { Owner } from '../account/types';
-import { onAccountGone, onBeforeSignOut, onTextSyncChanged } from '../account/lifecycle';
+import { NOTHING_TO_LOSE, onAccountGone, onBeforeSignOut, onTextSyncChanged } from '../account/lifecycle';
 import { getTextSync } from '../account/textSync';
 import { supabase } from '../lib/supabase';
-import { deleteAccountDb, ownerStore } from '../services/db';
+import { deleteAccountDb, onDatabaseBlocked, ownerStore } from '../services/db';
 import { supabaseCloud } from '../sync/cloud';
-import { clearLocally, clearPendingSince, saveLocally, waitingCount } from '../sync/engine';
+import { clearLocally, clearPendingSince, heldBackCount, saveLocally, textsOnlyHereCount, waitingCount } from '../sync/engine';
 import { createRunner } from '../sync/runner';
 import type { OwnerStore } from '../sync/types';
 import { normalizeStage } from '../utils/learner';
@@ -29,12 +29,18 @@ export interface SessionsState {
   syncFailed: boolean;
   /** Sessions saved in this browser while signed out, offered to the account once. 0 when not offered. */
   signedOutOffer: number;
+  /** Rows the database refused. They stay on this device only. */
+  heldBack: number;
+  /** Failed syncs in a row. */
+  failedInARow: number;
+  /** Another tab running an older Hue keeps the device store from opening. */
+  blocked: boolean;
 }
 
 const INITIAL: SessionsState = {
   owner: undefined, ready: false, sessions: [], waiting: 0,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
-  clearPending: false, syncFailed: false, signedOutOffer: 0,
+  clearPending: false, syncFailed: false, signedOutOffer: 0, heldBack: 0, failedInARow: 0, blocked: false,
 };
 
 let state = INITIAL;
@@ -66,7 +72,7 @@ const runner = createRunner({
   textSyncFor: userId => getTextSync(userId),
   onDone: (userId, result) => {
     if (state.owner !== userId) return;
-    setState({ syncFailed: !result.ok });
+    setState({ syncFailed: !result.ok, failedInARow: result.ok ? 0 : state.failedInARow + 1 });
     void refresh(userId);
   },
 });
@@ -84,13 +90,14 @@ const loadSessions = async (store: OwnerStore) => {
 const refresh = async (owner: Owner) => {
   const token = generation;
   const store = ownerStore(owner);
-  const [sessions, waiting, clearSince] = await Promise.all([
+  const [sessions, waiting, clearSince, heldBack] = await Promise.all([
     loadSessions(store),
     owner === null ? 0 : waitingCount(store),
     owner === null ? null : clearPendingSince(store),
+    owner === null ? 0 : heldBackCount(store),
   ]);
   if (token !== generation || state.owner !== owner) return;
-  setState({ sessions, waiting, clearPending: !!clearSince, ready: true });
+  setState({ sessions, waiting, clearPending: !!clearSince, heldBack, ready: true, blocked: false });
 };
 
 const signedOutOfferFor = async (userId: string) => {
@@ -103,7 +110,10 @@ export const setOwner = async (owner: Owner | undefined) => {
   if (owner === state.owner) return;
   generation += 1;
   const token = generation;
-  setState({ owner, ready: false, sessions: [], waiting: 0, clearPending: false, syncFailed: false, signedOutOffer: 0 });
+  setState({
+    owner, ready: false, sessions: [], waiting: 0, clearPending: false, syncFailed: false, signedOutOffer: 0,
+    heldBack: 0, failedInARow: 0,
+  });
   if (owner === undefined) return;
   try {
     await refresh(owner);
@@ -189,10 +199,16 @@ export const sessionRunner = runner;
 
 onBeforeSignOut(async () => {
   const owner = state.owner;
-  if (typeof owner !== 'string') return { unsynced: 0 };
+  if (typeof owner !== 'string') return NOTHING_TO_LOSE;
   await runner.sync(owner);
-  return { unsynced: await waitingCount(ownerStore(owner)) };
+  const store = ownerStore(owner);
+  const [unsynced, clearSince, textsOnlyHere] = await Promise.all([
+    waitingCount(store), clearPendingSince(store), textsOnlyHereCount(store),
+  ]);
+  return { unsynced, clearPending: !!clearSince, textsOnlyHere };
 });
+
+onDatabaseBlocked(() => setState({ blocked: true }));
 
 onAccountGone(async userId => {
   await runner.stop(userId);

@@ -35,7 +35,7 @@ const NO_FLOW: Flow = { kind: 'none' };
 const App: React.FC = () => {
   const { account } = useAccount();
   // Sessions for whoever is using Hue: this browser signed out, or the signed-in account.
-  const { ready, sessions: pastRecordings, addSession, clearSessions } = useSessions(account);
+  const { ready, sessions: pastRecordings, addSession, clearSessions, blocked } = useSessions(account);
   const [flow, setFlow] = useState<Flow>(NO_FLOW);
   const { route, go } = useHashRoute();
   const [error, setError] = useState<string | null>(null);
@@ -234,7 +234,12 @@ const App: React.FC = () => {
     return () => cancelAnimationFrame(frame);
   }, [screenKey]);
 
-  if (!ready) return null;
+  if (!ready) {
+    // An older Hue in another tab holds the device store open. It opens as soon as that tab closes.
+    return blocked
+      ? <main style={{ padding: 32, maxWidth: 520 }}><p className="t-large">Hue is open in another tab. Close that tab and this one will open.</p></main>
+      : null;
+  }
   if (!userName) return <OnboardingScreen onComplete={handleOnboardingComplete} />;
 
   if (flow.kind === 'recording') {

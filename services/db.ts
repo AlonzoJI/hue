@@ -22,6 +22,13 @@ export const dbNameFor = (owner: Owner) => (owner === null ? SIGNED_OUT_DB : `${
 
 const open = new Map<string, Promise<IDBPDatabase<HueDB>>>();
 
+const blockedListeners = new Set<() => void>();
+/** Another tab with an older Hue has the database open, so the upgrade waits until it closes. */
+export const onDatabaseBlocked = (listener: () => void) => {
+  blockedListeners.add(listener);
+  return () => { blockedListeners.delete(listener); };
+};
+
 const openOwnerDb = (name: string) => {
   let db = open.get(name);
   if (!db) {
@@ -39,6 +46,7 @@ const openOwnerDb = (name: string) => {
           database.createObjectStore('meta', { keyPath: 'key' });
         }
       },
+      blocked() { blockedListeners.forEach(listener => listener()); },
       // Another tab wants to delete or upgrade this database: let it.
       blocking() {
         void db?.then(database => database.close());

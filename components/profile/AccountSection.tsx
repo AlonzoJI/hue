@@ -2,10 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { useAccount } from '../../account/AccountContext';
 import AccountNoticeView from '../../account/AccountNoticeView';
 import { checkEmail, secondsUntilResend, waitText } from '../../account/emailLink';
+import type { SignOutCheck } from '../../account/lifecycle';
 import { ErrorText, Heading, Note, Pill, TextButton, TextField } from '../../ui/parts';
 import './account.css';
 
 const sessionsText = (count: number) => (count === 1 ? '1 session hasn\'t' : `${count} sessions haven't`);
+
+/** What signing out now would remove from this browser, one plain sentence each. */
+const lossLines = (check: SignOutCheck) => [
+  check.unsynced > 0 && `${sessionsText(check.unsynced)} fully reached your account yet.`,
+  check.clearPending && "Clearing your history hasn't reached your account yet.",
+  check.textsOnlyHere > 0 && (check.textsOnlyHere === 1
+    ? 'The transcript and written feedback for 1 session are only on this browser.'
+    : `The transcripts and written feedback for ${check.textsOnlyHere} sessions are only on this browser.`),
+].filter((line): line is string => typeof line === 'string');
 
 const EmailLinkForm: React.FC = () => {
   const { sendEmailLink } = useAccount();
@@ -85,9 +95,13 @@ const SignedIn: React.FC<{ email: string | null }> = ({ email }) => {
   if (signOutState.step === 'unsynced') {
     return (
       <div role="group" aria-label="Confirm signing out" className="account">
-        <p className="t-large" role="alert">
-          {sessionsText(signOutState.unsynced)} reached your account yet. If you sign out now, they'll be removed from this browser.
-        </p>
+        <div role="alert" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {lossLines(signOutState.check).map(line => <p key={line} className="t-large">{line}</p>)}
+          <p className="t-large">If you sign out now, they'll be removed from this browser.</p>
+          {signOutState.check.textsOnlyHere > 0 && (
+            <Note>To keep transcripts in your account, turn on transcript sync under Your data first.</Note>
+          )}
+        </div>
         <div className="account-actions">
           <Pill size="md" onClick={cancelSignOut}>Stay signed in</Pill>
           <TextButton onClick={() => void confirmSignOut()}>Sign out anyway</TextButton>
