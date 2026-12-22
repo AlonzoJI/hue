@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import type { WordGap } from '../types';
-import { buildStrip } from '../utils/strip';
+import { buildStrip, isRightToLeft } from '../utils/strip';
 import { color } from '../ui/theme';
 
 /**
@@ -39,6 +39,8 @@ const AnswerStrip: React.FC<Props> = ({ transcript, gaps, lang, size = 'small', 
   return (
     <div
       {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
+      // Right-to-left answers fill the strip from the right, like the text.
+      dir={isRightToLeft(lang) ? 'rtl' : 'ltr'}
       style={{
         display: 'flex',
         flexWrap: s.wrap ? 'wrap' : 'nowrap',

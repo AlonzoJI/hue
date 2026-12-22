@@ -31,9 +31,17 @@ export const wordUnits = (word: string) => {
 
 const baseLanguage = (lang: string) => lang.toLowerCase().split(/[-_]/)[0];
 
+/** False for languages written without spaces between words, such as Japanese. */
+export const usesSpaces = (lang: string) => !NO_SPACE_LANGUAGES.has(baseLanguage(lang));
+
+const RIGHT_TO_LEFT = new Set(['ar', 'he', 'fa', 'ur', 'yi', 'ps', 'sd', 'ug']);
+
+/** True for languages written right to left, such as Arabic. */
+export const isRightToLeft = (lang: string) => RIGHT_TO_LEFT.has(baseLanguage(lang));
+
 /** Words in the text with their positions. Punctuation on its own is left out. */
 export const tokenize = (text: string, lang: string): Token[] => {
-  if (NO_SPACE_LANGUAGES.has(baseLanguage(lang)) && typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
+  if (!usesSpaces(lang) && typeof Intl !== 'undefined' && 'Segmenter' in Intl) {
     return [...new Intl.Segmenter(lang, { granularity: 'word' }).segment(text)]
       .filter(s => s.isWordLike)
       .map(s => ({ text: s.segment, start: s.index, end: s.index + s.segment.length }));
@@ -47,7 +55,7 @@ export const tokenize = (text: string, lang: string): Token[] => {
  * Where each phrase appears in the text, ignoring case. In spaced languages a match must start and
  * end at a word edge, so "mango" does not match inside "mangoes".
  */
-const findSpans = (text: string, phrase: string, wordEdges: boolean): [number, number][] => {
+export const findSpans = (text: string, phrase: string, wordEdges: boolean): [number, number][] => {
   const needle = phrase.trim();
   if (!needle) return [];
   // Lowercasing can change length in a few scripts; then fall back to an exact-case search.
@@ -77,7 +85,7 @@ const findSpans = (text: string, phrase: string, wordEdges: boolean): [number, n
  */
 export const buildStrip = (transcript: string, gaps: readonly WordGap[] | undefined, lang: string): StripWord[] => {
   const tokens = tokenize(transcript, lang);
-  const wordEdges = !NO_SPACE_LANGUAGES.has(baseLanguage(lang));
+  const wordEdges = usesSpaces(lang);
   const lostSpans = (gaps ?? []).flatMap(gap => findSpans(transcript, gap.said, wordEdges));
   return tokens.map(token => ({
     text: token.text,
