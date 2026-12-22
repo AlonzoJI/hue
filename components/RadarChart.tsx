@@ -57,7 +57,7 @@ const RadarChart: React.FC<RadarChartProps> = ({ feedback }) => {
         pointLabels: {
           font: {
             size: 12,
-            weight: 'bold',
+            weight: 'bold' as const,
           },
           color: '#1A1A1A'
         },

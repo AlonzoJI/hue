@@ -32,7 +32,9 @@ export const useRecorder = ({ onRecordingComplete }: UseRecorderProps) => {
             };
 
             recorder.onstop = () => {
-                const audioBlob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+                // Safari records audio/mp4, Chrome and Firefox record webm or ogg.
+                const mimeType = recorder.mimeType || audioChunksRef.current[0]?.type || 'audio/webm';
+                const audioBlob = new Blob(audioChunksRef.current, { type: mimeType });
                 onRecordingComplete(audioBlob);
 
                 // Full resource cleanup

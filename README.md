@@ -34,9 +34,9 @@ Hue is an AI Studio app powered by the Gemini API. Hue is a language learning ap
    GEMINI_API_KEY=your_api_key_here
    ```
 
-4. Run the development server
+4. Run the app with the Vercel CLI, which serves the page and the `/api/gemini` function together (the key stays on the server)
    ```bash
-   npm run dev
+   npx vercel dev
    ```
 
 ## Tech Stack
