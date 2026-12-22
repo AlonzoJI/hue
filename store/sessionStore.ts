@@ -25,6 +25,8 @@ export interface SessionsState {
   online: boolean;
   /** A clear of the history that has not reached the account yet. */
   clearPending: boolean;
+  /** The last sync did not go through. It retries on its own. */
+  syncFailed: boolean;
   /** Sessions saved in this browser while signed out, offered to the account once. 0 when not offered. */
   signedOutOffer: number;
 }
@@ -32,7 +34,7 @@ export interface SessionsState {
 const INITIAL: SessionsState = {
   owner: undefined, ready: false, sessions: [], waiting: 0,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
-  clearPending: false, signedOutOffer: 0,
+  clearPending: false, syncFailed: false, signedOutOffer: 0,
 };
 
 let state = INITIAL;
@@ -62,7 +64,11 @@ const runner = createRunner({
     return data.session?.user.id === userId ? supabaseCloud(supabase, userId) : null;
   },
   textSyncFor: userId => getTextSync(userId),
-  onDone: userId => { if (state.owner === userId) void refresh(userId); },
+  onDone: (userId, result) => {
+    if (state.owner !== userId) return;
+    setState({ syncFailed: !result.ok });
+    void refresh(userId);
+  },
 });
 
 /** Bumped on every owner change, so a slow load for the previous owner is dropped. */
@@ -97,7 +103,7 @@ export const setOwner = async (owner: Owner | undefined) => {
   if (owner === state.owner) return;
   generation += 1;
   const token = generation;
-  setState({ owner, ready: false, sessions: [], waiting: 0, clearPending: false, signedOutOffer: 0 });
+  setState({ owner, ready: false, sessions: [], waiting: 0, clearPending: false, syncFailed: false, signedOutOffer: 0 });
   if (owner === undefined) return;
   try {
     await refresh(owner);

@@ -1,4 +1,4 @@
-import type { WordGap } from '../types';
+import type { StripShape, WordGap } from '../types';
 
 /** One bar in the answer strip: a word from the transcript, and whether it is one that got away. */
 export interface StripWord {
@@ -93,3 +93,11 @@ export const buildStrip = (transcript: string, gaps: readonly WordGap[] | undefi
     lost: lostSpans.some(([start, end]) => token.start < end && token.end > start),
   }));
 };
+
+/** The bars to draw: from the transcript when there is one, otherwise from a saved shape. */
+export const stripBars = (
+  transcript: string, gaps: readonly WordGap[] | undefined, lang: string, shape?: StripShape,
+): Pick<StripWord, 'units' | 'lost'>[] =>
+  !transcript.trim() && shape
+    ? shape.lengths.map((units, i) => ({ units, lost: !!shape.lost[i] }))
+    : buildStrip(transcript, gaps, lang);

@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import type { WordGap } from '../types';
-import { buildStrip, isRightToLeft } from '../utils/strip';
+import type { StripShape, WordGap } from '../types';
+import { isRightToLeft, stripBars } from '../utils/strip';
 import { color } from '../ui/theme';
 
 /**
@@ -29,11 +29,16 @@ interface Props {
    * same thing; the strip is then hidden from screen readers.
    */
   label?: string;
+  /**
+   * The strip as saved shapes, for a session that came from the account without its transcript.
+   * Used only when there is no transcript.
+   */
+  shape?: StripShape;
 }
 
 /** The answer as a strip: each bar is a word, as wide as the word is long. Lost words are marigold. */
-const AnswerStrip: React.FC<Props> = ({ transcript, gaps, lang, size = 'small', label }) => {
-  const words = useMemo(() => buildStrip(transcript, gaps, lang), [transcript, gaps, lang]);
+const AnswerStrip: React.FC<Props> = ({ transcript, gaps, lang, size = 'small', label, shape }) => {
+  const words = useMemo(() => stripBars(transcript, gaps, lang, shape), [transcript, gaps, lang, shape]);
   const s = SIZES[size];
 
   return (
@@ -76,7 +81,7 @@ export const stripLabel = (wordCount: number, lostCount: number) => {
 export default AnswerStrip;
 
 /** The screen-reader sentence for a transcript's strip. */
-export const stripLabelFor = (transcript: string, gaps: readonly WordGap[] | undefined, lang: string) => {
-  const words = buildStrip(transcript, gaps, lang);
+export const stripLabelFor = (transcript: string, gaps: readonly WordGap[] | undefined, lang: string, shape?: StripShape) => {
+  const words = stripBars(transcript, gaps, lang, shape);
   return stripLabel(words.length, words.filter(word => word.lost).length);
 };

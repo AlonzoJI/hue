@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { buildStrip, tokenize, wordUnits } from './strip';
+import { buildStrip, stripBars, tokenize, wordUnits } from './strip';
 import type { WordGap } from '../types';
 
 const gap = (said: string, word = 'x'): WordGap => ({ said, word, meaning: 'x', example: word });
@@ -71,5 +71,17 @@ describe('buildStrip', () => {
   it('keeps accented and combined letters in one word', () => {
     const strip = buildStrip('ñandú e\u0301xito', [], 'es');
     assert.deepEqual(strip.map(w => w.units), [5, 5]);
+  });
+});
+
+describe('stripBars', () => {
+  it('draws from the saved shape when there is no transcript', () => {
+    assert.deepEqual(stripBars('', undefined, 'es', { lengths: [3, 6], lost: [false, true] }),
+      [{ units: 3, lost: false }, { units: 6, lost: true }]);
+  });
+
+  it('prefers the transcript when there is one', () => {
+    const bars = stripBars('hola amigo', [gap('amigo')], 'es', { lengths: [1], lost: [false] });
+    assert.deepEqual(bars.map(bar => bar.lost), [false, true]);
   });
 });

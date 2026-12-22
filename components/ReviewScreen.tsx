@@ -28,6 +28,8 @@ const ReviewScreen: React.FC<ReviewScreenProps> = ({ recording, primary, seconda
   const score = Math.round(feedback.overallScore);
   const language = languageLine(recording);
   const hasTranscript = transcription.trim().length > 0;
+  // Sessions from the account arrive without example sentences unless transcripts are synced.
+  const hasExamples = gaps.some(gap => gap.example.trim());
   const transcriptPieces = markPhrases(transcription, gaps.map(gap => gap.said), lang);
   const skillNotes = SKILL_NAMES.filter(([key]) => feedback[key].feedback?.trim());
 
@@ -83,6 +85,19 @@ const ReviewScreen: React.FC<ReviewScreenProps> = ({ recording, primary, seconda
                 )}
               </p>
             </>
+          ) : recording.stripShape ? (
+            <>
+              {recording.stripShape.lengths.length > 0 && (
+                <AnswerStrip
+                  transcript=""
+                  shape={recording.stripShape}
+                  lang={lang}
+                  size="large"
+                  label={stripLabelFor('', undefined, lang, recording.stripShape)}
+                />
+              )}
+              <p className="muted t-large">The transcript is only on the device where you recorded this.</p>
+            </>
           ) : (
             <p className="muted t-large">This session has no transcript.</p>
           )}
@@ -91,16 +106,20 @@ const ReviewScreen: React.FC<ReviewScreenProps> = ({ recording, primary, seconda
         {gaps.length > 0 && (
           <section className="review-section" aria-labelledby="review-gaps-title" style={{ gap: 20 }}>
             <h2 id="review-gaps-title" className="t-title">
-              {gaps.length === 1 ? 'Your sentence with the word back.' : 'Your sentences with the words back.'}
+              {hasExamples
+                ? (gaps.length === 1 ? 'Your sentence with the word back.' : 'Your sentences with the words back.')
+                : (gaps.length === 1 ? 'The word that got away.' : 'The words that got away.')}
             </h2>
             <div className="review-gaps">
               {gaps.map((gap, i) => (
                 <div key={i} className="review-gap">
-                  <p lang={lang} dir="auto" className="review-example">
-                    {markPhrases(gap.example, [gap.word], lang).map((piece, j) =>
-                      piece.marked ? <span key={j} className="review-back">{piece.text}</span> : piece.text,
-                    )}
-                  </p>
+                  {gap.example.trim() && (
+                    <p lang={lang} dir="auto" className="review-example">
+                      {markPhrases(gap.example, [gap.word], lang).map((piece, j) =>
+                        piece.marked ? <span key={j} className="review-back">{piece.text}</span> : piece.text,
+                      )}
+                    </p>
+                  )}
                   <p className="t-large">
                     <span lang={lang} dir="auto" style={{ fontWeight: 500 }}>{gap.word}</span>
                     {gap.meaning.trim() && <span className="muted"> {meaningText(gap.meaning)}</span>}
