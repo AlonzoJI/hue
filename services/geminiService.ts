@@ -1,4 +1,5 @@
 import { AIFeedback, ProficiencyLevel } from '../types';
+import { noteLimitReached, noteScoredRecording } from '../utils/dailyLimit';
 
 const API_URL = '/api/gemini';
 const MAX_AUDIO_CHARS = 4_000_000;
@@ -14,6 +15,12 @@ const blobToBase64 = (blob: Blob): Promise<string> =>
         reader.readAsDataURL(blob);
     });
 
+class ApiError extends Error {
+    constructor(public status: number, message: string) {
+        super(message);
+    }
+}
+
 const callApi = async <T>(body: Record<string, unknown>): Promise<T> => {
     let response: Response;
     try {
@@ -28,7 +35,7 @@ const callApi = async <T>(body: Record<string, unknown>): Promise<T> => {
 
     const data = await response.json().catch(() => null);
     if (!response.ok) {
-        throw new Error(data?.error || 'The coach could not respond. Please try again.');
+        throw new ApiError(response.status, data?.error || 'The coach could not respond. Please try again.');
     }
     return data as T;
 };
@@ -52,14 +59,21 @@ export const evaluateSpeech = async (
     }
     const mimeType = audioBlob.type.split(';')[0].trim() || 'audio/webm';
 
-    return callApi<{ transcription: string; feedback: AIFeedback }>({
-        action: 'evaluate',
-        audio,
-        mimeType,
-        targetLanguage,
-        proficiency,
-        prompt: dailyPrompt,
-        challengeWords,
-        userName,
-    });
+    try {
+        const { remaining, ...result } = await callApi<{ transcription: string; feedback: AIFeedback; remaining?: number }>({
+            action: 'evaluate',
+            audio,
+            mimeType,
+            targetLanguage,
+            proficiency,
+            prompt: dailyPrompt,
+            challengeWords,
+            userName,
+        });
+        noteScoredRecording(remaining);
+        return result;
+    } catch (error) {
+        if (error instanceof ApiError && error.status === 429) noteLimitReached();
+        throw error;
+    }
 };

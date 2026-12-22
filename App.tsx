@@ -11,6 +11,7 @@ import OnboardingScreen from './components/OnboardingScreen';
 import { evaluateSpeech, getChallengeWords } from './services/geminiService';
 import { initDB, saveRecordingToDB, getRecordingsFromDB, clearAllRecordingsFromDB } from './services/db';
 import { IOSDevice } from './components/IOSFrame';
+import { DAILY_RECORDING_LIMIT, getRecordingsLeftToday, nextUtcMidnight } from './utils/dailyLimit';
 
 const PROMPTS = [
   "Describe your perfect weekend getaway.",
@@ -106,7 +107,7 @@ const App: React.FC = () => {
         throw new Error("Incomplete AI response.");
       }
     } catch (err) {
-      setError(`Failed to evaluate. ${err instanceof Error ? err.message : ''}`);
+      setError(err instanceof Error && err.message ? err.message : 'Failed to evaluate. Please try again.');
       setScreen(Screen.Prompt);
     }
   }, [currentPrompt, targetLanguage, proficiencyLevel, challengeWords, userName]);
@@ -116,6 +117,9 @@ const App: React.FC = () => {
     if (s === Screen.Prompt) { setFeedback(null); setTranscription(''); }
     setScreen(s);
   };
+
+  // Read on every render so the count is fresh after each recording and after midnight UTC.
+  const recordingsLeft = getRecordingsLeftToday();
 
   const renderScreen = () => {
     switch (screen) {
@@ -144,7 +148,14 @@ const App: React.FC = () => {
       default:
         return <PromptScreen
           prompt={currentPrompt}
-          onStartRecording={() => { setError(null); setScreen(Screen.Recording); }}
+          onStartRecording={() => {
+            if (getRecordingsLeftToday() <= 0) return;
+            setError(null);
+            setScreen(Screen.Recording);
+          }}
+          recordingsLeft={recordingsLeft}
+          dailyLimit={DAILY_RECORDING_LIMIT}
+          nextResetAt={nextUtcMidnight()}
           onNavigate={navigate}
           error={error}
           targetLanguage={targetLanguage}

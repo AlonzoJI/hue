@@ -15,12 +15,16 @@ interface Props {
   proficiencyLevel: ProficiencyLevel;
   userName: string;
   recordings?: Recording[];
+  recordingsLeft: number;
+  dailyLimit: number;
+  nextResetAt: Date;
 }
 
 const PromptScreen: React.FC<Props> = ({
   prompt, onStartRecording, onNavigate, error,
   targetLanguage, onLanguageChange, challengeWords,
   isLoadingWords, proficiencyLevel, userName, recordings = [],
+  recordingsLeft, dailyLimit, nextResetAt,
 }) => {
   const [langOpen, setLangOpen] = useState(false);
   const currentLang = LANGUAGES.find(l => l.name === targetLanguage) || LANGUAGES[1];
@@ -175,9 +179,14 @@ const PromptScreen: React.FC<Props> = ({
 
         {/* CTAs */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          <BtnPrimary onClick={onStartRecording} disabled={isLoadingWords}>Start recording</BtnPrimary>
+          <BtnPrimary onClick={onStartRecording} disabled={isLoadingWords || recordingsLeft <= 0}>Start recording</BtnPrimary>
           <BtnSecondary onClick={() => onNavigate(Screen.Dashboard)}>View progress</BtnSecondary>
         </div>
+        <p style={{ fontSize: 13, color: C.textMuted, textAlign: 'center', marginTop: 12 }}>
+          {recordingsLeft > 0
+            ? `${recordingsLeft} of ${dailyLimit} scored recordings left today`
+            : `You've used today's ${dailyLimit} recordings. More open at ${nextResetAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`}
+        </p>
       </div>
       <HomeIndicator />
     </div>

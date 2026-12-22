@@ -1,6 +1,7 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { z } from 'zod';
 import type { AIFeedback } from '../types';
+import { DAILY_RECORDING_LIMIT, utcDay } from '../utils/dailyLimit.js';
 
 // Checked against ai.google.dev/gemini-api/docs/models on 2026-12-21: stable, takes audio, supports structured output.
 const MODEL = 'gemini-3.1-flash-lite';
@@ -68,6 +69,34 @@ class PublicError extends Error {
 }
 
 const json = (status: number, body: unknown) => Response.json(body, { status });
+
+// Scored recordings per IP per UTC day. This count lives in memory, so it resets on a cold start
+// and each function instance keeps its own. Good enough for now; move it to a shared store later.
+const recordingsByIp = new Map<string, { day: string; count: number }>();
+
+const clientIp = (request: Request) =>
+  request.headers.get('x-real-ip')
+  ?? request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+  ?? 'unknown';
+
+/** Holds one of today's recordings for this IP, or returns null when none are left. */
+const reserveRecording = (ip: string) => {
+  const today = utcDay();
+  if (recordingsByIp.size > 10_000) {
+    for (const [key, entry] of recordingsByIp) if (entry.day !== today) recordingsByIp.delete(key);
+  }
+  const entry = recordingsByIp.get(ip);
+  const used = entry?.day === today ? entry.count : 0;
+  if (used >= DAILY_RECORDING_LIMIT) return null;
+  recordingsByIp.set(ip, { day: today, count: used + 1 });
+  return DAILY_RECORDING_LIMIT - (used + 1);
+};
+
+/** Gives the recording back when scoring failed, so a failure never uses one up. */
+const releaseRecording = (ip: string) => {
+  const entry = recordingsByIp.get(ip);
+  if (entry?.day === utcDay() && entry.count > 0) entry.count -= 1;
+};
 
 let client: GoogleGenAI | null = null;
 const getClient = () => {
@@ -231,7 +260,21 @@ export default {
     try {
       const input = await readRequest(request);
       if (input.action === 'words') return json(200, { words: await getWords(input) });
-      return json(200, await evaluate(input));
+
+      const ip = clientIp(request);
+      const remaining = reserveRecording(ip);
+      if (remaining === null) {
+        return json(429, {
+          error: `You've used all ${DAILY_RECORDING_LIMIT} scored recordings for today. More open at midnight UTC.`,
+          remaining: 0,
+        });
+      }
+      try {
+        return json(200, { ...(await evaluate(input)), remaining });
+      } catch (error) {
+        releaseRecording(ip);
+        throw error;
+      }
     } catch (error) {
       if (error instanceof PublicError) return json(error.status, { error: error.message });
       console.error('Gemini request failed:', error instanceof Error ? error.message : error);
