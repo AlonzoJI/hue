@@ -1,0 +1,28 @@
+/* The practice screen. Sizes follow Main (desktop) and Phone in the design files. */
+.practice { flex: 1; display: flex; flex-direction: column; gap: 40px; overflow-wrap: break-word; }
+.practice-top { display: flex; flex-direction: column; gap: 20px; }
+
+.practice-middle { display: flex; flex-wrap: wrap; gap: 40px 64px; }
+.practice-words { flex: 999 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 14px; }
+.practice-word-list { list-style: none; display: flex; flex-direction: column; gap: 8px; }
+
+.practice-last { flex: 1 1 280px; min-width: 0; }
+.practice-last-link { display: flex; flex-direction: column; gap: 12px; color: var(--ink); }
+.practice-last-link:hover .practice-last-line { color: var(--muted); }
+.practice-last-line { font-size: 18px; line-height: 25px; font-weight: 500; letter-spacing: -0.01em; }
+
+.practice-bottom { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; }
+.practice-notes { flex: 1 1 320px; max-width: 460px; display: flex; flex-direction: column; gap: 4px; }
+.practice-language strong { color: var(--ink); font-weight: 500; }
+
+@media (max-width: 759px) {
+  .practice { gap: 22px; }
+  .practice-top { gap: 22px; }
+  .practice-words { gap: 6px; }
+  .practice-word-list { gap: 6px; }
+  .practice-last, .practice-language { display: none; }
+  .practice-bottom { flex-direction: column; align-items: stretch; gap: 16px; }
+  /* On phones the note sits above the button, as in the Phone design. */
+  .practice-notes { order: -1; flex: none; max-width: none; }
+  .practice-start { width: 100%; padding: 16px; }
+}
