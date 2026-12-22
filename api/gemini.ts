@@ -7,6 +7,7 @@ import { DAILY_RECORDING_LIMIT, utcDay } from '../utils/dailyLimit.js';
 import { scoreAnswer } from '../utils/scoring.js';
 import { checkGaps, checkKept } from '../utils/recall.js';
 import { toWav } from '../utils/wav.js';
+import { fakeGeminiOn, fakeGenAI } from '../server/fakeGemini.js';
 
 // Checked against ai.google.dev/gemini-api/docs/models on 2026-12-21: stable, takes audio, supports structured output.
 const MODEL = 'gemini-3.1-flash-lite';
@@ -157,6 +158,7 @@ const clientIp = (request: Request) =>
 
 let client: GoogleGenAI | null = null;
 const getClient = () => {
+  if (fakeGeminiOn()) return fakeGenAI as unknown as GoogleGenAI;
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) throw new PublicError(500, 'The coach is not set up yet. Please try again later.');
   client ??= new GoogleGenAI({ apiKey });
