@@ -1,6 +1,146 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
+import { useAccount } from '../../account/AccountContext';
+import AccountNoticeView from '../../account/AccountNoticeView';
+import { checkEmail, secondsUntilResend, waitText } from '../../account/emailLink';
+import { ErrorText, Heading, Note, Pill, TextButton, TextField } from '../../ui/parts';
+import './account.css';
 
-// Owned by the sign-in work. The Profile section for signing in and out.
-const AccountSection: React.FC = () => null;
+const sessionsText = (count: number) => (count === 1 ? '1 session hasn\'t' : `${count} sessions haven't`);
+
+const EmailLinkForm: React.FC = () => {
+  const { sendEmailLink } = useAccount();
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [sending, setSending] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [sentAt, setSentAt] = useState<number | null>(null);
+
+  const send = async (address: string) => {
+    const wait = sentTo === address ? secondsUntilResend(sentAt, Date.now()) : 0;
+    if (wait > 0) {
+      setError(waitText(wait));
+      return;
+    }
+    setSending(true);
+    setError(null);
+    const result = await sendEmailLink(address);
+    setSending(false);
+    if ('message' in result) {
+      setError(result.message);
+      return;
+    }
+    setSentTo(address);
+    setSentAt(Date.now());
+  };
+
+  const onSubmit = (event: React.FormEvent) => {
+    event.preventDefault();
+    const checked = checkEmail(email);
+    if ('message' in checked) {
+      setError(checked.message);
+      return;
+    }
+    void send(checked.email);
+  };
+
+  if (sentTo) {
+    return (
+      <div className="account-email">
+        <p className="t-large" role="status">Check your inbox at {sentTo}. The link works for an hour.</p>
+        {error && <ErrorText>{error}</ErrorText>}
+        <div className="account-actions">
+          <TextButton disabled={sending} onClick={() => void send(sentTo)}>Send it again</TextButton>
+          <TextButton onClick={() => { setSentTo(null); setError(null); }}>Use a different email</TextButton>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <form className="account-email" onSubmit={onSubmit} noValidate>
+      <TextField
+        id="account-email"
+        label="Email"
+        type="email"
+        inputMode="email"
+        autoComplete="email"
+        placeholder="you@example.com"
+        value={email}
+        onChange={e => { setEmail(e.target.value); setError(null); }}
+        invalid={!!error}
+        hintId="account-email-note"
+        hint="We'll send a link that signs you in. No password."
+      />
+      {error && <ErrorText>{error}</ErrorText>}
+      <div className="account-actions">
+        <Pill type="submit" size="md" variant="quiet" disabled={sending}>{sending ? 'Sending…' : 'Email me a link'}</Pill>
+      </div>
+    </form>
+  );
+};
+
+const SignedIn: React.FC<{ email: string | null }> = ({ email }) => {
+  const { signOut, confirmSignOut, cancelSignOut, signOutState } = useAccount();
+
+  if (signOutState.step === 'unsynced') {
+    return (
+      <div role="group" aria-label="Confirm signing out" className="account">
+        <p className="t-large" role="alert">
+          {sessionsText(signOutState.unsynced)} reached your account yet. If you sign out now, they'll be removed from this browser.
+        </p>
+        <div className="account-actions">
+          <Pill size="md" onClick={cancelSignOut}>Stay signed in</Pill>
+          <TextButton onClick={() => void confirmSignOut()}>Sign out anyway</TextButton>
+        </div>
+      </div>
+    );
+  }
+
+  const busy = signOutState.step === 'checking' || signOutState.step === 'signing-out';
+  return (
+    <>
+      <p className="account-signed-in">{email ? `Signed in as ${email}` : 'Signed in'}</p>
+      <div className="account-actions">
+        <TextButton disabled={busy} onClick={() => void signOut()}>{busy ? 'Signing out…' : 'Sign out'}</TextButton>
+      </div>
+    </>
+  );
+};
+
+const AccountSection: React.FC = () => {
+  const { account, signInWithGoogle } = useAccount();
+  const [leaving, setLeaving] = useState(false);
+
+  // Coming back to this page with the back button after leaving for Google.
+  useEffect(() => {
+    const onShow = () => setLeaving(false);
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
+
+  if (account.status === 'unavailable' || account.status === 'loading') return null;
+
+  const continueWithGoogle = async () => {
+    setLeaving(true);
+    // When it could not start, the notice says why.
+    if (!(await signInWithGoogle())) setLeaving(false);
+  };
+
+  return (
+    <section aria-labelledby="profile-account" className="account">
+      <Heading as="h2" size="title" id="profile-account" main="Account" />
+      <AccountNoticeView />
+      {account.status === 'signed-in' ? <SignedIn email={account.email} /> : (
+        <>
+          <Note>Keep your sessions when you switch browsers or devices.</Note>
+          <div className="account-actions">
+            <Pill size="md" disabled={leaving} onClick={() => void continueWithGoogle()}>Continue with Google</Pill>
+          </div>
+          <EmailLinkForm />
+        </>
+      )}
+    </section>
+  );
+};
 
 export default AccountSection;
