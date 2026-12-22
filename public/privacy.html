@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Privacy · Hue</title>
+  <style>
+    :root { color-scheme: light; }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, sans-serif;
+      font-size: 16px; line-height: 26px; color: #1a1a1a; background: #fff;
+      -webkit-font-smoothing: antialiased;
+    }
+    main { max-width: 640px; margin: 0 auto; padding: 40px 24px 80px; display: flex; flex-direction: column; gap: 32px; }
+    a { color: #1a1a1a; text-underline-offset: 3px; }
+    .logo { font-weight: 600; font-size: 20px; letter-spacing: -0.02em; text-decoration: none; }
+    h1 { font-size: 32px; line-height: 38px; font-weight: 500; letter-spacing: -0.02em; }
+    h1 span { color: #767676; }
+    h2 { font-size: 20px; line-height: 28px; font-weight: 500; margin-bottom: 8px; }
+    section { display: flex; flex-direction: column; gap: 8px; }
+    ul { padding-left: 20px; display: flex; flex-direction: column; gap: 4px; }
+    .muted { color: #6b6b6b; font-size: 14px; }
+  </style>
+</head>
+<body>
+  <main>
+    <a class="logo" href="/">hue</a>
+
+    <h1>Privacy. <span>What Hue keeps, and where.</span></h1>
+
+    <section>
+      <h2>Without an account</h2>
+      <p>Hue works fully without an account. Your sessions, words and settings stay in this browser and nowhere else.</p>
+    </section>
+
+    <section>
+      <h2>Your voice</h2>
+      <p>Hue never stores your recordings. When you answer, the audio is sent to Google's Gemini service to be transcribed and scored, along with today's question, your first name, your language and stage, and how you learned the language. Hue keeps the result, not the audio.</p>
+    </section>
+
+    <section>
+      <h2>With an account</h2>
+      <p>If you sign in, with Google or an email link, your account keeps:</p>
+      <ul>
+        <li>Your email address, and your name if you sign in with Google</li>
+        <li>For each session: the scores, the topic, the date, how long you spoke, word counts and pace</li>
+        <li>The shape of each answer: how long each word was and which ones got away, not the words themselves</li>
+        <li>The words you practice, their meanings, and when you remembered them</li>
+        <li>Your language, your stage, and how you learned the language</li>
+      </ul>
+      <p>Your first name stays in your browser.</p>
+      <p>What you said, quotes from it, the written feedback and example sentences stay on your device. They only go to your account if you turn on "Sync transcripts and written feedback" in Profile. Turning it off deletes them from your account.</p>
+    </section>
+
+    <section>
+      <h2>Daily limits</h2>
+      <p>To keep Hue free, each network gets a few sessions a day. Hue counts them with a scrambled code made from your internet address. The address itself is never stored.</p>
+    </section>
+
+    <section>
+      <h2>Your data, your call</h2>
+      <p>In Profile, under Your data, you can download everything Hue has about you, and delete your account. Deleting it removes your account and everything stored with it.</p>
+      <p>Hue has no ads, sells nothing, and uses no tracking or analytics.</p>
+    </section>
+
+    <section>
+      <h2>Who runs what</h2>
+      <p>The site and its server run on Vercel. Accounts and synced data are stored with Supabase in the United States. Transcribing and scoring use Google's Gemini service.</p>
+    </section>
+
+    <p class="muted">Last updated December 22, 2026.</p>
+  </main>
+</body>
+</html>

@@ -185,6 +185,7 @@ const DataSection: React.FC<Props> = ({ sessions }) => {
       {signedIn && <TranscriptSetting userId={signedIn.userId} />}
       <DownloadData sessions={sessions} signedIn={signedIn} />
       {signedIn && <DeleteAccount />}
+      <a href="/privacy.html" className="text-btn" style={{ alignSelf: 'flex-start' }}>What Hue keeps, and where</a>
     </section>
   );
 };
