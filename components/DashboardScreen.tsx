@@ -39,6 +39,7 @@ const DashboardScreen: React.FC<Props> = ({ recordings, onBack }) => {
     <FeedbackScreen
       feedback={selected.feedback}
       transcription={selected.transcription}
+      targetLanguage={selected.targetLanguage}
       onContinue={() => setSelected(null)}
       onRetry={() => setSelected(null)}
     />

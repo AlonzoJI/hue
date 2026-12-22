@@ -81,3 +81,10 @@ export const WordChips: React.FC<{ words: ChallengeWord[]; lang: string }> = ({ 
     ))}
   </div>
 );
+
+/** Reminds people they can switch languages when a word won't come. */
+export const MixNote: React.FC<{ style?: React.CSSProperties }> = ({ style }) => (
+  <p style={{ fontSize: 13, color: C.textSec, lineHeight: 1.45, ...style }}>
+    If a word won't come, say it in any language and keep going.
+  </p>
+);

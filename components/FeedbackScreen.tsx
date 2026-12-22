@@ -5,6 +5,7 @@ import { C, F, NavBar, Label, Card, BtnPrimary, BtnSecondary, StatRow } from './
 interface Props {
   feedback: AIFeedback;
   transcription: string;
+  targetLanguage: string;
   onContinue: () => void;
   onRetry: () => void;
 }
@@ -21,7 +22,7 @@ const MetricBar: React.FC<{ label: string; score: number }> = ({ label, score })
   </div>
 );
 
-const FeedbackScreen: React.FC<Props> = ({ feedback, transcription, onContinue, onRetry }) => {
+const FeedbackScreen: React.FC<Props> = ({ feedback, transcription, targetLanguage, onContinue, onRetry }) => {
   const [tab, setTab] = useState<'summary' | 'transcript' | 'tips'>('summary');
 
   const score = Math.round(feedback.overallScore);
@@ -70,7 +71,11 @@ const FeedbackScreen: React.FC<Props> = ({ feedback, transcription, onContinue, 
             <Label style={{ marginBottom: 4 }}>Overall score</Label>
             <p style={{ fontSize: 20, fontWeight: 700, letterSpacing: '-0.4px', color: C.text, marginBottom: 4 }}>{scoreLabel}</p>
             <p style={{ fontSize: 13, color: C.textSec, lineHeight: 1.4 }}>
-              Keep building fluency in {feedback.challengeWordsUsed.length > 0 ? 'this' : 'your target'} language.
+              {feedback.targetShare === undefined
+                ? 'Keep building fluency in this language.'
+                : feedback.targetShare >= 70
+                  ? `${feedback.targetShare}% of your words were in ${targetLanguage}.`
+                  : `${feedback.targetShare}% of your words were in ${targetLanguage}. Scores are lower when under 70% of an answer is in ${targetLanguage}.`}
             </p>
           </div>
         </Card>

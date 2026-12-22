@@ -1,7 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Screen, ProficiencyLevel, Recording, ChallengeWord } from '../types';
 import { C, F, Label, Card, BtnPrimary, BtnSecondary } from './IOSFrame';
-import { TopicCard, WordChips } from './TopicCard';
+import { MixNote, TopicCard, WordChips } from './TopicCard';
 import { LANGUAGES } from './LanguageSelector';
 
 interface Props {
@@ -158,6 +158,7 @@ const PromptScreen: React.FC<Props> = ({
               Today's question didn't load in {targetLanguage}, so it's in English. You can still record your answer.
             </p>
           )}
+          <MixNote style={{ marginTop: 14 }} />
         </div>
 
         {/* Mini stats */}

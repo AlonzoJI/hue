@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { C, F, NavBar, Label } from './IOSFrame';
 import { useRecorder } from '../hooks/useRecorder';
 import { ChallengeWord } from '../types';
-import { TopicCard, WordChips } from './TopicCard';
+import { MixNote, TopicCard, WordChips } from './TopicCard';
 
 interface Props {
   topic: { prompt: string; followUps: readonly string[]; lang: string };
@@ -43,11 +43,12 @@ const RecordingScreen: React.FC<Props> = ({ topic, toggle, challengeWords, words
 
         {/* Challenge words */}
         {challengeWords.length > 0 && (
-          <div style={{ marginBottom: 28 }}>
+          <div style={{ marginBottom: 12 }}>
             <Label style={{ marginBottom: 10 }}>Try using</Label>
             <WordChips words={challengeWords} lang={wordsLang} />
           </div>
         )}
+        <MixNote style={{ marginBottom: 24 }} />
 
         {/* Visualizer */}
         <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 32 }}>

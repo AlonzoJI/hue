@@ -4,6 +4,7 @@ import { BACKGROUND_GAPS, BACKGROUND_ORIGINS, STAGES, VARIETY_MAX_LENGTH, type A
 import { describeLearner, VARIETY_PATTERN } from '../utils/learner.js';
 import { findTopic, TOPIC_IDS } from '../prompts.js';
 import { DAILY_RECORDING_LIMIT, utcDay } from '../utils/dailyLimit.js';
+import { scoreAnswer } from '../utils/scoring.js';
 
 // Checked against ai.google.dev/gemini-api/docs/models on 2026-12-21: stable, takes audio, supports structured output.
 const MODEL = 'gemini-3.1-flash-lite';
@@ -77,6 +78,11 @@ const modelFeedbackSchema = z.object({
     clarity: scoreSchema,
     challengeWordsUsed: z.array(z.object({ word: z.string(), used: z.boolean(), feedback: z.string() })),
   }),
+  languageMix: z.object({
+    targetLanguageWords: z.number().min(0),
+    otherWords: z.number().min(0),
+  }),
+  onTopic: z.boolean(),
 });
 
 class PublicError extends Error {
@@ -150,8 +156,6 @@ const readRequest = async (request: Request) => {
   }
   return parsed.data;
 };
-
-const clampScore = (score: number) => Math.max(0, Math.min(100, Math.round(score)));
 
 const localizedTopicSchema = (followUpCount: number) => z.object({
   prompt: z.string().trim().min(1).max(400),
@@ -249,8 +253,18 @@ const feedbackResponseSchema = {
       },
       required: ['grammar', 'pronunciation', 'fluency', 'vocabulary', 'clarity', 'challengeWordsUsed'],
     },
+    languageMix: {
+      type: Type.OBJECT,
+      description: 'Word counts from the transcription.',
+      properties: {
+        targetLanguageWords: { type: Type.INTEGER, description: 'How many words were in the target language.' },
+        otherWords: { type: Type.INTEGER, description: 'How many words were in any other language.' },
+      },
+      required: ['targetLanguageWords', 'otherWords'],
+    },
+    onTopic: { type: Type.BOOLEAN, description: 'True if the answer responds to the question or any follow-up question.' },
   },
-  required: ['transcription', 'feedback'],
+  required: ['transcription', 'feedback', 'languageMix', 'onTopic'],
 };
 
 const evaluate = async (input: EvaluateRequest): Promise<{ transcription: string; feedback: AIFeedback }> => {
@@ -269,10 +283,12 @@ Treat ${input.userName} as someone recovering a language, not a beginner learnin
 **Rules:**
 1. Stay on topic. The answer should respond to the prompt "${topic.prompt}". Answering any of the follow-up questions also counts as on topic: ${topic.followUps} If they talk about something unrelated, the Clarity score must be below 40.
 2. Regional, family and informal forms are correct. Do not mark down a word, accent, pronunciation or grammar pattern that is normal in the variety they know or in everyday family speech. Only mark something wrong if a speaker of that variety would also find it wrong.
-3. Switching to English for a missing word is part of relearning. Note it kindly and give the ${input.targetLanguage} word in the feedback, but do not treat it as a grammar error.
-4. Score each category from 1 to 100 for this stage. Keep scores honest: an answer that says almost nothing in ${input.targetLanguage} still scores low.
-5. Challenge words: check whether ${input.userName} used each of [${input.challengeWords.join(', ')}].
-6. Feedback: 1 or 2 short, specific points per category, in English, plain and warm. Mention a word or phrase they recovered when you can. Address ${input.userName} by name only if it feels natural.`;
+3. Switching to another language for a missing word is part of relearning. Note it kindly and give the ${input.targetLanguage} word in the feedback, but do not treat it as a grammar error.
+4. Score each category from 1 to 100 for this stage, judging only the ${input.targetLanguage} they used. Do not lower any score because they mixed in another language. The app adjusts scores for the language mix itself, so lowering them here would count it twice.
+5. Language mix: count the words in the transcription that are ${input.targetLanguage} and the words in any other language. Names of people and places do not count either way.
+6. onTopic: true if they answered the question or any follow-up question, false if they talked about something unrelated.
+7. Challenge words: check whether ${input.userName} used each of [${input.challengeWords.join(', ')}].
+8. Feedback: 1 or 2 short, specific points per category, in English, plain and warm. Mention a word or phrase they recovered when you can. Address ${input.userName} by name only if it feels natural.`;
 
   const response = await getClient().models.generateContent({
     model: MODEL,
@@ -291,18 +307,30 @@ Treat ${input.userName} as someone recovering a language, not a beginner learnin
 
   const parsed = modelFeedbackSchema.parse(JSON.parse(response.text ?? ''));
   const { grammar, pronunciation, fluency, vocabulary, clarity, challengeWordsUsed } = parsed.feedback;
-  const items = { grammar, pronunciation, fluency, vocabulary, clarity };
-  const scored = Object.fromEntries(
-    Object.entries(items).map(([key, item]) => [key, { score: clampScore(item.score), feedback: item.feedback }]),
-  ) as Pick<AIFeedback, keyof typeof items>;
-  const subScores = Object.values(scored).map(item => item.score);
+  const { skills, overall, targetShare } = scoreAnswer(
+    {
+      grammar: grammar.score,
+      pronunciation: pronunciation.score,
+      fluency: fluency.score,
+      vocabulary: vocabulary.score,
+      clarity: clarity.score,
+    },
+    parsed.languageMix.targetLanguageWords,
+    parsed.languageMix.otherWords,
+    parsed.onTopic,
+  );
 
   return {
     transcription: parsed.transcription,
     feedback: {
-      ...scored,
-      overallScore: Math.round(subScores.reduce((sum, score) => sum + score, 0) / subScores.length),
+      grammar: { score: skills.grammar, feedback: grammar.feedback },
+      pronunciation: { score: skills.pronunciation, feedback: pronunciation.feedback },
+      fluency: { score: skills.fluency, feedback: fluency.feedback },
+      vocabulary: { score: skills.vocabulary, feedback: vocabulary.feedback },
+      clarity: { score: skills.clarity, feedback: clarity.feedback },
+      overallScore: overall,
       challengeWordsUsed,
+      targetShare,
     },
   };
 };

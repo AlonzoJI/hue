@@ -46,6 +46,7 @@ export interface AIFeedback {
   clarity: FeedbackItem;
   overallScore: number; // 1-100
   challengeWordsUsed: ChallengeWordFeedback[];
+  targetShare?: number; // Percent of words in the target language. Missing on older recordings.
 }
 
 export interface Recording {

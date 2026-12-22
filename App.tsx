@@ -185,7 +185,7 @@ const App: React.FC = () => {
       case Screen.Loading:
         return <LoadingScreen />;
       case Screen.Feedback:
-        return feedback && <FeedbackScreen feedback={feedback} transcription={transcription} onContinue={() => navigate(Screen.Complete)} onRetry={() => navigate(Screen.Prompt)} />;
+        return feedback && <FeedbackScreen feedback={feedback} transcription={transcription} targetLanguage={targetLanguage} onContinue={() => navigate(Screen.Complete)} onRetry={() => navigate(Screen.Prompt)} />;
       case Screen.Complete:
         return feedback && <CompletionScreen feedback={feedback} onContinue={() => navigate(Screen.Prompt)} />;
       case Screen.Dashboard:
