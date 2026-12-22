@@ -89,13 +89,21 @@ export interface Recording {
   metrics?: RecordingMetrics; // Missing on recordings saved before measuring began. Never filled in afterwards.
 }
 
-export enum Screen {
-  Onboarding,
-  Prompt,
-  Recording,
-  Loading,
-  Feedback,
-  Complete,
-  Dashboard,
-  Profile,
+/** The question as it is shown right now: in the target language, or in English. */
+export interface ShownTopic {
+  prompt: string;
+  followUps: readonly string[];
+  lang: string; // BCP 47 code for the text, such as "es" or "en".
+}
+
+/** Switches the question between the target language and English. Missing when there is nothing to switch to. */
+export interface TopicToggle {
+  label: string;
+  onClick: () => void;
+}
+
+/** A button the app hands to a screen, such as "Try again". */
+export interface ScreenAction {
+  label: string;
+  onClick: () => void;
 }

@@ -1,21 +1,26 @@
 import React, { useEffect, useState } from 'react';
 import { C, F, NavBar, Label } from './IOSFrame';
 import { useRecorder } from '../hooks/useRecorder';
-import { ChallengeWord } from '../types';
+import { ChallengeWord, ShownTopic, TopicToggle } from '../types';
 import { MixNote, TopicCard, WordChips } from './TopicCard';
 
-interface Props {
-  topic: { prompt: string; followUps: readonly string[]; lang: string };
-  toggle?: { label: string; onClick: () => void };
-  challengeWords: ChallengeWord[];
+// Owned by agent B. Still the old look; rebuild it with the Recording design.
+
+export interface RecordingScreenProps {
+  topic: ShownTopic;
+  toggle?: TopicToggle;
+  words: ChallengeWord[];
   wordsLang: string;
+  targetLanguage: string;
+  /** The audio and how long it ran, in seconds. */
   onRecordingComplete: (blob: Blob, durationSeconds: number) => void;
+  /** Leaves without scoring. The audio is thrown away. */
   onCancel: () => void;
 }
 
 const BARS = ['bar1','bar2','bar3','bar4','bar5','bar6','bar7','bar8','bar9','bar10','bar11','bar12'];
 
-const RecordingScreen: React.FC<Props> = ({ topic, toggle, challengeWords, wordsLang, onRecordingComplete, onCancel }) => {
+const RecordingScreen: React.FC<RecordingScreenProps> = ({ topic, toggle, words: challengeWords, wordsLang, onRecordingComplete, onCancel }) => {
   const { isRecording, startRecording, stopRecording, cancelRecording, error } = useRecorder({ onRecordingComplete });
   const [seconds, setSeconds] = useState(0);
 

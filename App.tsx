@@ -1,25 +1,39 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
-import { Screen, AIFeedback, Recording, ProficiencyLevel, Background, LocalizedTopic } from './types';
+import { Recording, ProficiencyLevel, Background, LocalizedTopic, ShownTopic, TopicToggle } from './types';
 import { SCORING_VERSION, wordsPerMinute } from './utils/scoring';
-import PromptScreen from './components/PromptScreen';
+import AppShell from './components/AppShell';
+import PracticeScreen from './components/PracticeScreen';
 import RecordingScreen from './components/RecordingScreen';
 import LoadingScreen from './components/LoadingScreen';
-import FeedbackScreen from './components/FeedbackScreen';
+import ReviewScreen from './components/ReviewScreen';
 import CompletionScreen from './components/CompletionScreen';
-import DashboardScreen from './components/DashboardScreen';
+import JourneyScreen from './components/JourneyScreen';
+import HistoryScreen from './components/HistoryScreen';
 import ProfileScreen from './components/ProfileScreen';
 import OnboardingScreen from './components/OnboardingScreen';
 import { evaluateSpeech, getLocalizedTopic } from './services/geminiService';
 import { initDB, saveRecordingToDB, getRecordingsFromDB, clearAllRecordingsFromDB } from './services/db';
-import { loadBackground, loadStage, normalizeStage, saveBackground, saveStage } from './utils/learner';
+import { loadBackground, loadStage, normalizeBackground, normalizeStage, saveBackground, saveStage } from './utils/learner';
 import { DAILY_RECORDING_LIMIT, getRecordingsLeftToday, nextUtcMidnight, utcDay } from './utils/dailyLimit';
 import { topicForDay } from './prompts';
 import { languageCode } from './utils/languageCodes';
+import { newestFirst, streakDays } from './utils/sessions';
+import { Section, SECTION_LABELS, useHashRoute } from './utils/route';
+
+/** Steps of a practice session. They sit on top of the current route and have no address of their own. */
+type Flow =
+  | { kind: 'none' }
+  | { kind: 'recording' }
+  | { kind: 'loading' }
+  | { kind: 'review'; id: string }
+  | { kind: 'complete' };
+
+const NO_FLOW: Flow = { kind: 'none' };
 
 const App: React.FC = () => {
-  const [screen, setScreen] = useState<Screen>(Screen.Loading);
-  const [feedback, setFeedback] = useState<AIFeedback | null>(null);
-  const [transcription, setTranscription] = useState<string>('');
+  const [ready, setReady] = useState(false);
+  const [flow, setFlow] = useState<Flow>(NO_FLOW);
+  const { route, go } = useHashRoute();
   const [error, setError] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
   const [pastRecordings, setPastRecordings] = useState<Recording[]>([]);
@@ -54,16 +68,14 @@ const App: React.FC = () => {
   useEffect(() => {
     const init = async () => {
       try {
-        const storedName = localStorage.getItem('hue-username');
-        setUserName(storedName);
+        setUserName(localStorage.getItem('hue-username'));
         await initDB();
         const recordings = await getRecordingsFromDB();
         // Recordings saved before the relearner stages keep opening, with their old level mapped.
         const migrated = recordings.map(rec => ({ ...rec, proficiencyLevel: normalizeStage(rec.proficiencyLevel) }));
-        setPastRecordings(migrated.sort((a, b) => new Date(b.id).getTime() - new Date(a.id).getTime()));
-        setScreen(storedName ? Screen.Prompt : Screen.Onboarding);
-      } catch {
-        setScreen(Screen.Prompt);
+        setPastRecordings(newestFirst(migrated));
+      } finally {
+        setReady(true);
       }
     };
     init();
@@ -92,18 +104,19 @@ const App: React.FC = () => {
     }
   }, [topicKey, topic.id, targetLanguage, proficiencyLevel, background]);
 
+  const onPractice = route.name === 'practice' && flow.kind === 'none';
   useEffect(() => {
-    if (userName && screen === Screen.Prompt && topicStatus === 'loading') fetchTopic();
-  }, [userName, screen, topicStatus, fetchTopic]);
+    if (userName && onPractice && topicStatus === 'loading') fetchTopic();
+  }, [userName, onPractice, topicStatus, fetchTopic]);
 
   // What the screens show: the target-language version when it loaded and is chosen, otherwise English.
   const challengeWords = localized?.words ?? [];
   const canShowTarget = !!localized && targetLanguage !== 'English';
   const showingTarget = canShowTarget && !showEnglish;
-  const shownTopic = showingTarget && localized
+  const shownTopic: ShownTopic = showingTarget && localized
     ? { prompt: localized.prompt, followUps: localized.followUps, lang: languageCode(targetLanguage) }
     : { prompt: currentPrompt, followUps, lang: 'en' };
-  const topicToggle = canShowTarget
+  const topicToggle: TopicToggle | undefined = canShowTarget
     ? { label: showEnglish ? `Show in ${targetLanguage}` : 'Show in English', onClick: () => setShowEnglish(v => !v) }
     : undefined;
 
@@ -116,7 +129,7 @@ const App: React.FC = () => {
     setTargetLanguage(language);
     setProficiencyLevel(stage);
     setBackground(story);
-    setScreen(Screen.Prompt);
+    go({ name: 'practice' });
   };
 
   // A variety belongs to one language, so picking another language clears it.
@@ -131,122 +144,213 @@ const App: React.FC = () => {
     }
   };
 
+  const handleVarietyChange = (variety: string) => {
+    const updated = normalizeBackground({ ...background, variety });
+    saveBackground(updated);
+    setBackground(updated);
+  };
+
+  const handleStageChange = (stage: ProficiencyLevel) => {
+    saveStage(stage);
+    setProficiencyLevel(stage);
+  };
+
+  const handleClearHistory = async () => {
+    await clearAllRecordingsFromDB();
+    setPastRecordings([]);
+  };
+
   const handleRecordingComplete = useCallback(async (audioBlob: Blob, durationSeconds: number) => {
-    setScreen(Screen.Loading);
+    setFlow({ kind: 'loading' });
     try {
       const result = await evaluateSpeech(audioBlob, targetLanguage, proficiencyLevel, topic.id, challengeWords.map(w => w.word), userName || 'User', background);
-      if (result.transcription && result.feedback) {
-        setFeedback(result.feedback);
-        setTranscription(result.transcription);
-        const newRecording: Recording = {
-          id: new Date().toISOString(),
-          prompt: currentPrompt,
-          transcription: result.transcription,
-          feedback: result.feedback,
-          date: new Date().toLocaleString(),
-          targetLanguage,
-          challengeWords: challengeWords.map(w => w.word),
-          proficiencyLevel,
-          background,
-          // Only saved when the server sent its counts. Nothing is guessed.
-          ...(result.counts && {
-            metrics: {
-              durationSeconds,
-              targetWords: result.counts.targetWords,
-              otherWords: result.counts.otherWords,
-              targetWordsPerMinute: wordsPerMinute(result.counts.targetWords, durationSeconds),
-              onTopic: result.counts.onTopic,
-              topicId: topic.id,
-              scoringVersion: SCORING_VERSION,
-            },
-          }),
-        };
-        await saveRecordingToDB(newRecording);
-        setPastRecordings(prev => [newRecording, ...prev]);
-        setScreen(Screen.Feedback);
-      } else {
-        throw new Error("Incomplete AI response.");
-      }
+      if (!result.transcription || !result.feedback) throw new Error('Incomplete AI response.');
+      const newRecording: Recording = {
+        id: new Date().toISOString(),
+        prompt: currentPrompt,
+        transcription: result.transcription,
+        feedback: result.feedback,
+        date: new Date().toLocaleString(),
+        targetLanguage,
+        challengeWords: challengeWords.map(w => w.word),
+        proficiencyLevel,
+        background,
+        // Only saved when the server sent its counts. Nothing is guessed.
+        ...(result.counts && {
+          metrics: {
+            durationSeconds,
+            targetWords: result.counts.targetWords,
+            otherWords: result.counts.otherWords,
+            targetWordsPerMinute: wordsPerMinute(result.counts.targetWords, durationSeconds),
+            onTopic: result.counts.onTopic,
+            topicId: topic.id,
+            scoringVersion: SCORING_VERSION,
+          },
+        }),
+      };
+      await saveRecordingToDB(newRecording);
+      setPastRecordings(prev => [newRecording, ...prev]);
+      setFlow({ kind: 'review', id: newRecording.id });
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : 'Failed to evaluate. Please try again.');
-      setScreen(Screen.Prompt);
+      setFlow(NO_FLOW);
+      go({ name: 'practice' });
     }
-  }, [topic.id, currentPrompt, targetLanguage, proficiencyLevel, background, challengeWords, userName]);
+  }, [topic.id, currentPrompt, targetLanguage, proficiencyLevel, background, challengeWords, userName, go]);
 
-  const navigate = (s: Screen) => {
+  /** Menu links and in-app buttons: leave any session step and open the section. */
+  const openSection = useCallback((section: Section) => {
     setError(null);
-    if (s === Screen.Prompt) { setFeedback(null); setTranscription(''); }
-    setScreen(s);
-  };
+    setFlow(NO_FLOW);
+    go({ name: section });
+  }, [go]);
+
+  const openSession = useCallback((rec: Recording) => {
+    setFlow(NO_FLOW);
+    go({ name: 'session', id: rec.id });
+  }, [go]);
+
+  // The back button leaves a review or the session-complete step too.
+  useEffect(() => {
+    const onHashChange = () => setFlow(current => (current.kind === 'review' || current.kind === 'complete') ? NO_FLOW : current);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
 
   // Read on every render so the count is fresh after each recording and after midnight UTC.
   const recordingsLeft = getRecordingsLeftToday();
+  const streak = streakDays(pastRecordings);
 
-  const renderScreen = () => {
-    switch (screen) {
-      case Screen.Onboarding:
-        return <OnboardingScreen onComplete={handleOnboardingComplete} />;
-      case Screen.Recording:
-        return <RecordingScreen
-          topic={shownTopic}
-          toggle={topicToggle}
-          challengeWords={challengeWords}
-          wordsLang={languageCode(targetLanguage)}
-          onRecordingComplete={handleRecordingComplete}
-          onCancel={() => navigate(Screen.Prompt)}
-        />;
-      case Screen.Loading:
-        return <LoadingScreen />;
-      case Screen.Feedback:
-        return feedback && <FeedbackScreen feedback={feedback} transcription={transcription} targetLanguage={targetLanguage} onContinue={() => navigate(Screen.Complete)} onRetry={() => navigate(Screen.Prompt)} />;
-      case Screen.Complete:
-        return feedback && <CompletionScreen feedback={feedback} onContinue={() => navigate(Screen.Prompt)} />;
-      case Screen.Dashboard:
-        return <DashboardScreen recordings={pastRecordings} onBack={() => navigate(Screen.Prompt)} />;
-      case Screen.Profile:
-        return <ProfileScreen
-          proficiency={proficiencyLevel}
-          setProficiency={(stage: ProficiencyLevel) => { saveStage(stage); setProficiencyLevel(stage); }}
-          onBack={() => navigate(Screen.Prompt)}
-          recordings={pastRecordings}
-          setRecordings={setPastRecordings}
-          userName={userName || 'Guest'}
-        />;
-      case Screen.Prompt:
+  // Which screen is showing, for the page title and for moving focus to its heading.
+  const screenKey = !ready ? 'starting'
+    : !userName ? 'onboarding'
+    : flow.kind !== 'none' ? flow.kind
+    : route.name === 'session' ? `session:${route.id}` : route.name;
+
+  useEffect(() => {
+    const titles: Record<string, string> = {
+      onboarding: 'Welcome', recording: 'Recording', loading: 'Scoring', review: 'Review', complete: 'Saved',
+      ...SECTION_LABELS,
+    };
+    const name = screenKey.startsWith('session:') ? 'Review' : titles[screenKey];
+    document.title = name ? `${name} · Hue` : 'Hue';
+    if (screenKey === 'starting') return;
+    // Screen readers and keyboard users start at the new screen's main heading.
+    const frame = requestAnimationFrame(() => {
+      const heading = document.querySelector<HTMLElement>('h1');
+      if (!heading || heading.contains(document.activeElement)) return;
+      heading.setAttribute('tabindex', '-1');
+      heading.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [screenKey]);
+
+  if (!ready) return null;
+  if (!userName) return <OnboardingScreen onComplete={handleOnboardingComplete} />;
+
+  if (flow.kind === 'recording') {
+    return <RecordingScreen
+      topic={shownTopic}
+      toggle={topicToggle}
+      words={challengeWords}
+      wordsLang={languageCode(targetLanguage)}
+      targetLanguage={targetLanguage}
+      onRecordingComplete={handleRecordingComplete}
+      onCancel={() => setFlow(NO_FLOW)}
+    />;
+  }
+  if (flow.kind === 'loading') return <LoadingScreen />;
+
+  const renderContent = (): { active: Section | null; content: React.ReactNode } => {
+    if (flow.kind === 'review') {
+      const recording = pastRecordings.find(rec => rec.id === flow.id);
+      if (recording) return {
+        active: 'practice',
+        content: <ReviewScreen
+          key={recording.id}
+          recording={recording}
+          isNew
+          primary={{ label: 'Done', onClick: () => setFlow({ kind: 'complete' }) }}
+          secondary={{ label: 'Try again', onClick: () => openSection('practice') }}
+        />,
+      };
+    }
+    if (flow.kind === 'complete') return {
+      active: 'practice',
+      content: <CompletionScreen streak={streak} onJourney={() => openSection('journey')} onPractice={() => openSection('practice')} />,
+    };
+
+    switch (route.name) {
+      case 'session': {
+        const recording = pastRecordings.find(rec => rec.id === route.id);
+        if (!recording) return { active: 'history', content: <HistoryScreen recordings={pastRecordings} onOpen={openSession} /> };
+        return {
+          active: 'history',
+          content: <ReviewScreen
+            key={recording.id}
+            recording={recording}
+            isNew={false}
+            primary={{ label: 'Back to history', onClick: () => openSection('history') }}
+            secondary={{ label: 'Practice', onClick: () => openSection('practice') }}
+          />,
+        };
+      }
+      case 'journey':
+        return { active: 'journey', content: <JourneyScreen recordings={pastRecordings} onOpen={openSession} /> };
+      case 'history':
+        return { active: 'history', content: <HistoryScreen recordings={pastRecordings} onOpen={openSession} /> };
+      case 'profile':
+        return {
+          active: 'profile',
+          content: <ProfileScreen
+            userName={userName}
+            targetLanguage={targetLanguage}
+            onLanguageChange={handleLanguageChange}
+            background={background}
+            onVarietyChange={handleVarietyChange}
+            stage={proficiencyLevel}
+            onStageChange={handleStageChange}
+            sessionCount={pastRecordings.length}
+            onClearHistory={handleClearHistory}
+          />,
+        };
+      case 'practice':
       default:
-        return <PromptScreen
-          topic={shownTopic}
-          topicTitle={topic.title}
-          toggle={topicToggle}
-          topicStatus={topicStatus}
-          onDifferentTopic={handleDifferentTopic}
-          onStartRecording={() => {
-            if (getRecordingsLeftToday() <= 0) return;
-            setError(null);
-            setScreen(Screen.Recording);
-          }}
-          recordingsLeft={recordingsLeft}
-          dailyLimit={DAILY_RECORDING_LIMIT}
-          nextResetAt={nextUtcMidnight()}
-          onNavigate={navigate}
-          error={error}
-          targetLanguage={targetLanguage}
-          onLanguageChange={handleLanguageChange}
-          challengeWords={challengeWords}
-          wordsLang={languageCode(targetLanguage)}
-          proficiencyLevel={proficiencyLevel}
-          userName={userName || 'Guest'}
-          recordings={pastRecordings}
-        />;
+        return {
+          active: 'practice',
+          content: <PracticeScreen
+            topic={shownTopic}
+            topicTitle={topic.title}
+            toggle={topicToggle}
+            topicStatus={topicStatus}
+            onDifferentTopic={handleDifferentTopic}
+            words={challengeWords}
+            wordsLang={languageCode(targetLanguage)}
+            targetLanguage={targetLanguage}
+            variety={background.variety}
+            stage={proficiencyLevel}
+            lastSession={pastRecordings[0] ?? null}
+            onOpenSession={openSession}
+            onStart={() => {
+              if (getRecordingsLeftToday() <= 0) return;
+              setError(null);
+              setFlow({ kind: 'recording' });
+            }}
+            canStart={topicStatus !== 'loading' && recordingsLeft > 0}
+            recordingsLeft={recordingsLeft}
+            dailyLimit={DAILY_RECORDING_LIMIT}
+            nextResetAt={nextUtcMidnight()}
+            error={error}
+          />,
+        };
     }
   };
 
+  const { active, content } = renderContent();
   return (
-    <div style={{ height: '100dvh', background: '#f5f5f5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-      <div style={{ width: '100%', maxWidth: 480, height: '100dvh', display: 'flex', flexDirection: 'column', background: '#fff', boxShadow: '0 0 0 1px #e5e7eb', overflow: 'hidden', position: 'relative' }}>
-        {renderScreen()}
-      </div>
-    </div>
+    <AppShell active={active} streak={streak} onNavigate={openSection}>
+      {content}
+    </AppShell>
   );
 };
 

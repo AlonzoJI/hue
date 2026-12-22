@@ -1,0 +1,159 @@
+/* Hue's look. Colors live in CSS variables so a dark theme can swap them later in one place. */
+@import '@fontsource/geist/400.css';
+@import '@fontsource/geist/500.css';
+@import '@fontsource/geist/600.css';
+
+:root {
+  --bg: #ffffff;
+  --ink: #1a1a1a;          /* Text and main actions */
+  --muted: #6b6b6b;        /* Small secondary text */
+  --soft: #767676;         /* Only the gray half of large headings */
+  --quiet: #f0f0ee;        /* Quiet buttons */
+  --track: #ececea;        /* Empty part of a bar */
+  --marigold: #ffc21a;     /* A word that got away, and the recording panel */
+  --marigold-soft: #ffe08a;/* A lost word inside running text */
+  --on-ink: #ffffff;       /* Text on a black button */
+  --error: #b3261e;
+
+  /* Geist covers Latin, Cyrillic and Greek. Other scripts fall through to the system fonts. */
+  --font: 'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', system-ui, 'Hiragino Sans', 'Noto Sans JP',
+    'PingFang SC', 'Noto Sans SC', 'Geeza Pro', 'Noto Sans Arabic', 'Noto Sans Devanagari', sans-serif;
+  color-scheme: light;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  background: var(--bg); color: var(--ink);
+  font-family: var(--font); font-size: 16px; line-height: 24px;
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 0; }
+button:disabled { cursor: not-allowed; }
+a { color: var(--ink); text-decoration: none; }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+/* Headings get focus when a screen opens, for screen readers; they need no visible ring. */
+[tabindex='-1']:focus { outline: none; }
+::selection { background: var(--marigold-soft); }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+}
+
+/* ─── Type ─────────────────────────────────────────────────────────── */
+.t-display { font-size: 48px; line-height: 53px; font-weight: 500; letter-spacing: -0.035em; text-wrap: balance; max-width: 860px; }
+.t-headline { font-size: 42px; line-height: 47px; font-weight: 500; letter-spacing: -0.033em; text-wrap: balance; max-width: 760px; }
+.t-title { font-size: 21px; line-height: 28px; font-weight: 500; letter-spacing: -0.015em; }
+.t-lead { font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -0.02em; }
+.t-large { font-size: 18px; line-height: 26px; }
+.t-body { font-size: 16px; line-height: 24px; }
+.muted { color: var(--muted); }
+.soft { color: var(--soft); }
+.num { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 759px) {
+  .t-display { font-size: 33px; line-height: 37px; letter-spacing: -0.033em; }
+  .t-headline { font-size: 30px; line-height: 35px; letter-spacing: -0.03em; }
+  .t-lead { font-size: 21px; line-height: 29px; letter-spacing: -0.018em; }
+}
+
+/* ─── Buttons ──────────────────────────────────────────────────────── */
+.pill {
+  display: inline-flex; align-items: center; justify-content: center;
+  min-height: 54px; padding: 14px 28px; border-radius: 999px;
+  font-size: 18px; line-height: 26px; font-weight: 500;
+  background: var(--ink); color: var(--on-ink);
+}
+.pill:hover:not(:disabled) { background: #333333; }
+.pill-quiet { background: var(--quiet); color: var(--ink); }
+.pill-quiet:hover:not(:disabled) { background: #e4e4e1; }
+.pill-md { min-height: 48px; padding: 12px 22px; font-size: 16px; line-height: 24px; }
+.pill:disabled { opacity: 0.4; }
+.pill-wide { width: 100%; }
+
+.text-btn {
+  min-height: 44px; padding: 0; font-size: 16px; color: var(--ink);
+  text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px;
+}
+.text-btn:hover { color: var(--muted); }
+
+/* ─── Choices (native radios, so arrow keys work) ─────────────────── */
+.choices { border: 0; display: flex; flex-direction: column; }
+.choice { display: block; padding: 9px 0; cursor: pointer; }
+.choice-text { display: block; font-size: 21px; line-height: 28px; font-weight: 500; letter-spacing: -0.015em; color: var(--muted); }
+.choice-detail { display: block; margin-top: 2px; font-size: 16px; line-height: 24px; font-weight: 400; letter-spacing: 0; color: var(--muted); }
+.choice:hover .choice-text { color: var(--ink); }
+.choice input:checked + .choice-text { color: var(--ink); }
+.choice input:checked + .choice-text .choice-label { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.choice input:focus-visible + .choice-text { outline: 2px solid var(--ink); outline-offset: 4px; }
+
+.pill-choices { border: 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.pill-choice { position: relative; }
+.pill-choice span {
+  display: inline-flex; align-items: center; height: 46px; padding: 0 20px; border-radius: 999px;
+  font-weight: 500; background: var(--quiet); color: var(--ink); cursor: pointer;
+}
+.pill-choice input:checked + span { background: var(--ink); color: var(--on-ink); }
+.pill-choice input:focus-visible + span { outline: 2px solid var(--ink); outline-offset: 3px; }
+
+/* ─── Fields ───────────────────────────────────────────────────────── */
+.field { display: flex; flex-direction: column; gap: 8px; }
+.field-input {
+  width: 100%; max-width: 520px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0;
+  font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -0.02em; background: transparent; outline: none;
+}
+.field-input::placeholder { color: #a3a3a3; }
+.field-input:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
+select.field-input { appearance: auto; }
+
+/* ─── App layout ───────────────────────────────────────────────────── */
+/* Desktop: menu on the left, content uses the rest of the width. Phones: header, content, tab bar. */
+.shell { min-height: 100dvh; display: grid; grid-template-columns: 216px minmax(0, 1fr); }
+.shell-menu {
+  position: sticky; top: 0; height: 100dvh; padding: 34px 24px 36px 40px;
+  display: flex; flex-direction: column; gap: 34px;
+}
+.logo { font-size: 26px; line-height: 30px; font-weight: 600; letter-spacing: -0.045em; }
+.shell-nav { display: flex; flex-direction: column; align-items: flex-start; font-size: 18px; font-weight: 500; letter-spacing: -0.01em; }
+.shell-nav a { padding: 10px 0; color: var(--muted); }
+.shell-nav a[aria-current='page'] { color: var(--ink); }
+.shell-nav a:hover { color: var(--ink); }
+.shell-streak { margin-top: auto; color: var(--muted); }
+.shell-streak strong { color: var(--ink); font-weight: 500; }
+.shell-main { min-width: 0; padding: 40px 56px 44px 32px; display: flex; flex-direction: column; }
+.shell-top, .shell-tabs { display: none; }
+
+/* Full-width screens without the menu (onboarding, recording, loading). */
+.bare { min-height: 100dvh; display: flex; flex-direction: column; }
+
+@media (max-width: 759px) {
+  .shell { display: flex; flex-direction: column; }
+  .shell-menu { display: none; }
+  .shell-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 22px 22px 0; }
+  .shell-top .logo { font-size: 24px; }
+  .shell-main { flex: 1; padding: 26px 22px 24px; }
+  .shell-tabs {
+    position: sticky; bottom: 0; z-index: 10; display: flex; justify-content: space-between;
+    padding: 8px 22px calc(14px + env(safe-area-inset-bottom)); background: var(--bg);
+    font-size: 15px; font-weight: 500;
+  }
+  .shell-tabs a { padding: 12px 0; color: var(--muted); }
+  .shell-tabs a[aria-current='page'] { color: var(--ink); }
+}
+
+/* Motion is short and optional. */
+@keyframes fadeUp { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+.fade-in { animation: fadeUp 0.2s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
+
+.shell-top strong { color: var(--ink); font-weight: 500; }
+
+/* A full-width screen without the menu, padded like the main area. */
+.bare-page { flex: 1; width: 100%; padding: 34px 56px 44px 40px; display: flex; flex-direction: column; gap: 40px; }
+@media (max-width: 759px) {
+  .bare-page { padding: 22px 22px 28px; gap: 28px; }
+}

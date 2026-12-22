@@ -1,16 +1,20 @@
-import React, { useState, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip } from 'chart.js';
 import { Line } from 'react-chartjs-2';
 import { Recording } from '../types';
 import { C, F, NavBar, Label, Card } from './IOSFrame';
-import FeedbackScreen from './FeedbackScreen';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip);
 
-interface Props { recordings: Recording[]; onBack: () => void; }
+// Owned by agent D. This is the old progress screen, still in the old style; restyle it and remove its list.
 
-const DashboardScreen: React.FC<Props> = ({ recordings, onBack }) => {
-  const [selected, setSelected] = useState<Recording | null>(null);
+export interface JourneyScreenProps {
+  /** Newest first. */
+  recordings: Recording[];
+  onOpen: (recording: Recording) => void;
+}
+
+const JourneyScreen: React.FC<JourneyScreenProps> = ({ recordings, onOpen }) => {
 
   const chartData = useMemo(() => {
     const rev = [...recordings].reverse();
@@ -35,19 +39,9 @@ const DashboardScreen: React.FC<Props> = ({ recordings, onBack }) => {
     },
   };
 
-  if (selected) return (
-    <FeedbackScreen
-      feedback={selected.feedback}
-      transcription={selected.transcription}
-      targetLanguage={selected.targetLanguage}
-      onContinue={() => setSelected(null)}
-      onRetry={() => setSelected(null)}
-    />
-  );
-
   return (
     <div className="fade-in" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: C.bg }}>
-      <NavBar title="My Progress" onBack={onBack} backLabel="Back" />
+      <NavBar title="My Progress" />
 
       <div className="screen-scroll" style={{ flex: 1, padding: '8px 24px 32px' }}>
         {/* Chart */}
@@ -76,7 +70,7 @@ const DashboardScreen: React.FC<Props> = ({ recordings, onBack }) => {
               const score = Math.round(rec.feedback.overallScore);
               const scoreColor = score >= 80 ? C.green : score >= 60 ? C.blue : C.red;
               return (
-                <button key={rec.id} onClick={() => setSelected(rec)} style={{
+                <button key={rec.id} onClick={() => onOpen(rec)} style={{
                   background: C.card, border: `1px solid ${C.border}`, borderRadius: 10,
                   padding: '14px 16px', textAlign: 'left', cursor: 'pointer',
                   fontFamily: F.sans, width: '100%', transition: 'border-color 0.15s',
@@ -99,4 +93,4 @@ const DashboardScreen: React.FC<Props> = ({ recordings, onBack }) => {
   );
 };
 
-export default DashboardScreen;
+export default JourneyScreen;

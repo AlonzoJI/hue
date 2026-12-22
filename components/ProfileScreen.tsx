@@ -1,170 +1,100 @@
-import React, { useMemo, useState } from 'react';
-import { ProficiencyLevel, Recording, STAGES } from '../types';
-import { C, F, NavBar, Label, Card, StatRow } from './IOSFrame';
-import { clearAllRecordingsFromDB } from '../services/db';
+import React, { useEffect, useState } from 'react';
+import { Background, ProficiencyLevel, STAGES, VARIETY_MAX_LENGTH } from '../types';
+import { STAGE_DESCRIPTIONS, VARIETY_PATTERN } from '../utils/learner';
+import { LANGUAGES } from '../utils/languages';
+import { ChoiceList, Heading, Note, Pill, TextButton, TextField } from '../ui/parts';
 
 interface Props {
-  proficiency: ProficiencyLevel;
-  setProficiency: (l: ProficiencyLevel) => void;
-  onBack: () => void;
-  recordings: Recording[];
-  setRecordings: (r: Recording[]) => void;
   userName: string;
+  targetLanguage: string;
+  onLanguageChange: (language: string) => void;
+  background: Background;
+  onVarietyChange: (variety: string) => void;
+  stage: ProficiencyLevel;
+  onStageChange: (stage: ProficiencyLevel) => void;
+  sessionCount: number;
+  onClearHistory: () => Promise<void>;
 }
 
-const ProfileScreen: React.FC<Props> = ({ proficiency, setProficiency, onBack, recordings, setRecordings, userName }) => {
+const ProfileScreen: React.FC<Props> = ({
+  userName, targetLanguage, onLanguageChange, background, onVarietyChange, stage, onStageChange, sessionCount, onClearHistory,
+}) => {
+  const [variety, setVariety] = useState(background.variety);
   const [confirmClear, setConfirmClear] = useState(false);
+  const varietyIsValid = VARIETY_PATTERN.test(variety.trim());
 
-  const totalXp = useMemo(() =>
-    recordings.reduce((acc, rec) => acc + Math.round(rec.feedback.overallScore) + rec.feedback.challengeWordsUsed.filter(w => w.used).length * 5, 0)
-  , [recordings]);
+  // A new language clears the saved variety, so the field follows it.
+  useEffect(() => setVariety(background.variety), [background.variety]);
 
-  const avgScore = useMemo(() => {
-    if (recordings.length === 0) return null;
-    return Math.round(recordings.reduce((a, r) => a + r.feedback.overallScore, 0) / recordings.length);
-  }, [recordings]);
-
-  const streak = useMemo(() => {
-    if (recordings.length === 0) return 0;
-    const dates = [...new Set(recordings.map(r => {
-      const d = new Date(r.id);
-      return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    }))].sort((a, b) => b - a);
-    const today = new Date();
-    const todayT = new Date(today.getFullYear(), today.getMonth(), today.getDate()).getTime();
-    let check = dates.includes(todayT) ? todayT : (dates.includes(todayT - 86400000) ? todayT - 86400000 : -1);
-    if (check === -1) return 0;
-    let s = 0;
-    while (dates.includes(check)) { s++; check -= 86400000; }
-    return s;
-  }, [recordings]);
-
-  // Last 7 days activity
-  const weekActivity = useMemo(() => {
-    const days = Array.from({ length: 7 }, (_, i) => {
-      const d = new Date();
-      d.setDate(d.getDate() - (6 - i));
-      return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-    });
-    return days.map(day => ({
-      label: ['S','M','T','W','T','F','S'][new Date(day).getDay()],
-      count: recordings.filter(r => {
-        const d = new Date(r.id);
-        return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime() === day;
-      }).length,
-    }));
-  }, [recordings]);
-
-  const maxCount = Math.max(1, ...weekActivity.map(d => d.count));
-
-  const handleClear = async () => {
-    await clearAllRecordingsFromDB();
-    setRecordings([]);
-    setConfirmClear(false);
+  const saveVariety = () => {
+    if (varietyIsValid && variety.trim() !== background.variety) onVarietyChange(variety.trim());
   };
 
+  const varietyText = background.variety ? ` (${background.variety})` : '';
+
   return (
-    <div className="fade-in" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: C.bg }}>
-      <NavBar title="My Profile" onBack={onBack} backLabel="Back" />
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 48, maxWidth: 760 }}>
+      <Heading main={`${userName}.`} detail={`${targetLanguage}${varietyText}, ${stage}.`} />
 
-      <div className="screen-scroll" style={{ flex: 1, padding: '8px 24px 32px' }}>
-        {/* Avatar + name */}
-        <div style={{ marginBottom: 24 }}>
-          <div style={{
-            width: 56, height: 56, borderRadius: 12, marginBottom: 12,
-            background: 'linear-gradient(135deg, #2563EB, #7c3aed)',
-            display: 'flex', alignItems: 'center', justifyContent: 'center',
-          }}>
-            <span style={{ fontFamily: F.mono, fontSize: 22, fontWeight: 700, color: '#fff' }}>
-              {userName.charAt(0).toUpperCase()}
-            </span>
-          </div>
-          <h1 style={{ fontSize: 26, fontWeight: 700, letterSpacing: '-0.6px', color: C.text, marginBottom: 2 }}>{userName}</h1>
-          <p style={{ fontSize: 14, color: C.textSec }}>Keep building momentum.</p>
+      <section aria-labelledby="profile-language" style={{ display: 'flex', flexDirection: 'column', gap: 24 }}>
+        <Heading as="h2" size="title" id="profile-language" main="Language" />
+        <div className="field">
+          <label htmlFor="profile-language-select" className="muted">The language you're getting back</label>
+          <select
+            id="profile-language-select"
+            className="field-input"
+            value={targetLanguage}
+            onChange={e => onLanguageChange(e.target.value)}
+          >
+            {LANGUAGES.map(language => <option key={language} value={language}>{language}</option>)}
+          </select>
         </div>
+        <TextField
+          label="Your variety (optional)"
+          placeholder="Guatemalan, Andalusian, Québécois"
+          value={variety}
+          maxLength={VARIETY_MAX_LENGTH}
+          onChange={e => setVariety(e.target.value)}
+          onBlur={saveVariety}
+          onKeyDown={e => { if (e.key === 'Enter') saveVariety(); }}
+          invalid={!varietyIsValid}
+          hintId="profile-variety-note"
+          hint={varietyIsValid
+            ? "Regional and family words won't be marked as mistakes. Saved when you leave the field."
+            : 'Use letters, spaces and simple punctuation only.'}
+        />
+      </section>
 
-        {/* Level */}
-        <div style={{ marginBottom: 24 }}>
-          <Label style={{ marginBottom: 10 }}>My level</Label>
-          <div className="seg">
-            {STAGES.map(l => (
-              <button key={l} className={`seg-btn ${proficiency === l ? 'active' : ''}`} onClick={() => setProficiency(l)}>{l}</button>
-            ))}
-          </div>
-        </div>
+      <section aria-labelledby="profile-stage" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <Heading as="h2" size="title" id="profile-stage" main="Where you are with it" detail="Questions and scores follow this." />
+        <ChoiceList<ProficiencyLevel>
+          name="profile-stage"
+          legend="Where you are with it"
+          value={stage}
+          onChange={onStageChange}
+          options={STAGES.map(id => ({ value: id, label: id, detail: STAGE_DESCRIPTIONS[id] }))}
+        />
+      </section>
 
-        {/* Stats */}
-        <div style={{ marginBottom: 24 }}>
-          <Label style={{ marginBottom: 10 }}>Statistics</Label>
-          <Card>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', borderBottom: `1px solid ${C.divider}` }}>
-              <div style={{ padding: '16px', borderRight: `1px solid ${C.divider}` }}>
-                <Label style={{ marginBottom: 6 }}>Day streak</Label>
-                <p style={{ fontSize: 28, fontWeight: 700, fontFamily: F.mono, color: C.text }}>{streak}</p>
-              </div>
-              <div style={{ padding: '16px' }}>
-                <Label style={{ marginBottom: 6 }}>Total XP</Label>
-                <p style={{ fontSize: 28, fontWeight: 700, fontFamily: F.mono, color: C.blue }}>{totalXp}</p>
-              </div>
+      <section aria-labelledby="profile-history" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        <Heading as="h2" size="title" id="profile-history" main="Practice history" />
+        <Note>
+          {sessionCount === 0
+            ? 'No sessions saved yet.'
+            : `${sessionCount} ${sessionCount === 1 ? 'session is' : 'sessions are'} saved in this browser only.`}
+        </Note>
+        {sessionCount > 0 && (confirmClear ? (
+          <div role="group" aria-label="Confirm clearing history" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+            <p className="t-large">Delete every saved session? This can't be undone.</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px 24px' }}>
+              <Pill size="md" onClick={async () => { await onClearHistory(); setConfirmClear(false); }}>Delete all sessions</Pill>
+              <TextButton onClick={() => setConfirmClear(false)}>Keep them</TextButton>
             </div>
-            <StatRow label="Total sessions" value={recordings.length} border />
-            <StatRow label="Avg. score" value={avgScore !== null ? `${avgScore}%` : '—'} border />
-            <StatRow label="Language" value={localStorage.getItem('hue-language') || '—'} border />
-          </Card>
-        </div>
-
-        {/* Weekly activity */}
-        <div style={{ marginBottom: 24 }}>
-          <Label style={{ marginBottom: 10 }}>This week</Label>
-          <Card style={{ padding: '16px' }}>
-            <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end', height: 60 }}>
-              {weekActivity.map((d, i) => (
-                <div key={i} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 4 }}>
-                  <div style={{
-                    width: '100%', borderRadius: 3,
-                    background: d.count > 0 ? C.blue : C.divider,
-                    height: d.count > 0 ? Math.max(8, (d.count / maxCount) * 44) : 8,
-                    opacity: d.count > 0 ? 1 : 1,
-                  }} />
-                  <span style={{ fontSize: 10, color: C.textMuted, fontFamily: F.mono }}>{d.label}</span>
-                </div>
-              ))}
-            </div>
-          </Card>
-        </div>
-
-        {/* Account */}
-        <div>
-          <Label style={{ marginBottom: 10 }}>Account</Label>
-          <Card>
-            {confirmClear ? (
-              <div style={{ padding: 16, textAlign: 'center' }}>
-                <p style={{ fontSize: 14, color: C.text, marginBottom: 12 }}>Delete all practice history? This can't be undone.</p>
-                <div style={{ display: 'flex', gap: 10 }}>
-                  <button onClick={() => setConfirmClear(false)} style={{
-                    flex: 1, padding: '10px', border: `1px solid ${C.border}`, borderRadius: 8,
-                    background: C.card, fontFamily: F.sans, fontSize: 14, cursor: 'pointer', color: C.textSec,
-                  }}>Cancel</button>
-                  <button onClick={handleClear} style={{
-                    flex: 1, padding: '10px', border: 'none', borderRadius: 8,
-                    background: C.red, fontFamily: F.sans, fontSize: 14, fontWeight: 600, cursor: 'pointer', color: '#fff',
-                  }}>Delete</button>
-                </div>
-              </div>
-            ) : (
-              <div onClick={() => setConfirmClear(true)} style={{
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                padding: '14px 16px', cursor: 'pointer',
-              }}>
-                <span style={{ fontSize: 14, color: C.red }}>Clear practice history</span>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke={C.border} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                  <polyline points="9,18 15,12 9,6"/>
-                </svg>
-              </div>
-            )}
-          </Card>
-        </div>
-      </div>
+          </div>
+        ) : (
+          <TextButton style={{ alignSelf: 'flex-start' }} onClick={() => setConfirmClear(true)}>Clear practice history</TextButton>
+        ))}
+      </section>
     </div>
   );
 };
