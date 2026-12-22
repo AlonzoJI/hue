@@ -19,3 +19,7 @@
 @media (max-width: 759px) {
   .account-actions .pill { width: 100%; }
 }
+
+/* The live region is always there so messages are announced; empty, it takes no space in the column. */
+.account .account-notice-region:empty, .signin-offer .account-notice-region:empty { margin-top: -20px; }
+.signin-offer .account-notice-region:empty { margin-top: -16px; }

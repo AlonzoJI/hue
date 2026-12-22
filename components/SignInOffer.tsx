@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useAccount } from '../account/AccountContext';
 import AccountNoticeView from '../account/AccountNoticeView';
 import { rememberOffered, shouldOfferSignIn } from '../account/offer';
@@ -10,15 +10,18 @@ const SignInOffer: React.FC = () => {
   const { account, signInWithGoogle } = useAccount();
   const [showing, setShowing] = useState<boolean | undefined>(undefined);
   const [leaving, setLeaving] = useState(false);
+  // Kept across React's repeated effects in development, so remembering the offer does not hide it at once.
+  const decided = useRef(false);
 
   // Decided once the account has loaded, and remembered right away so it never comes back.
   useEffect(() => {
-    if (showing !== undefined) return;
+    if (decided.current) return;
     const decision = shouldOfferSignIn(account, localStorage);
     if (decision === undefined) return;
+    decided.current = true;
     if (decision) rememberOffered(localStorage);
     setShowing(decision);
-  }, [account, showing]);
+  }, [account]);
 
   if (!showing || account.status !== 'signed-out') return null;
 

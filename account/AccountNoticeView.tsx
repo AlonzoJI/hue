@@ -7,7 +7,7 @@ const AccountNoticeView: React.FC = () => {
   const { account, notice, dismissNotice } = useAccount();
   if (account.status === 'unavailable') return null;
   return (
-    <div role="status" aria-live="polite">
+    <div role="status" aria-live="polite" className="account-notice-region">
       {notice && (
         <div className="account-notice">
           <p>{notice.message}</p>
