@@ -33,7 +33,7 @@ const lines = [
   `VITE_SUPABASE_PUBLISHABLE_KEY=${status.PUBLISHABLE_KEY}`,
   `SUPABASE_URL=${status.API_URL}`,
   `SUPABASE_SECRET_KEY=${status.SECRET_KEY}`,
-  `IP_HASH_SALT=${randomBytes(32).toString('base64')}`,
+  `IP_HASH_SALT=${randomBytes(32).toString('hex')}`,
   `MAILPIT_URL=${status.MAILPIT_URL}`,
   '# Gemini is replaced by a fake in local work. The real key in .env.local is blanked here.',
   'GEMINI_API_KEY=',
