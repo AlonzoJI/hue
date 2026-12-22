@@ -63,6 +63,21 @@ export const loadStage = (): ProficiencyLevel => {
 
 export const saveStage = (stage: ProficiencyLevel) => localStorage.setItem(STAGE_KEY, stage);
 
+/** How each answer reads on the onboarding screen. */
+export const ORIGIN_LABELS: Record<Background['origin'], string> = {
+  home: 'I grew up with it at home',
+  abroad: "I lived where it's spoken",
+  school: 'I studied it at school',
+  work: 'I used it at work',
+  person: 'I spoke it with someone close to me',
+};
+
+export const GAP_LABELS: Record<Background['gap'], string> = {
+  'under-5': 'Under 5',
+  '5-15': '5 to 15',
+  'over-15': 'Over 15',
+};
+
 const ORIGIN_TEXT: Record<Background['origin'], string> = {
   home: 'grew up speaking it at home',
   abroad: 'picked it up while living abroad',

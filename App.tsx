@@ -10,7 +10,7 @@ import ProfileScreen from './components/ProfileScreen';
 import OnboardingScreen from './components/OnboardingScreen';
 import { evaluateSpeech, getChallengeWords } from './services/geminiService';
 import { initDB, saveRecordingToDB, getRecordingsFromDB, clearAllRecordingsFromDB } from './services/db';
-import { loadBackground, loadStage, normalizeStage, saveStage } from './utils/learner';
+import { loadBackground, loadStage, normalizeStage, saveBackground, saveStage } from './utils/learner';
 import { DAILY_RECORDING_LIMIT, getRecordingsLeftToday, nextUtcMidnight, utcDay } from './utils/dailyLimit';
 import { topicForDay } from './prompts';
 
@@ -23,8 +23,8 @@ const App: React.FC = () => {
   const [pastRecordings, setPastRecordings] = useState<Recording[]>([]);
   // Old saved levels (Beginner, Intermediate, Expert) load as Understanding.
   const [proficiencyLevel, setProficiencyLevel] = useState<ProficiencyLevel>(loadStage);
-  // Saved with defaults until the background screens exist.
-  const [background] = useState<Background>(loadBackground);
+  // Set in onboarding. People who onboarded before day 2 keep the defaults.
+  const [background, setBackground] = useState<Background>(loadBackground);
   // Everyone gets the same topic each UTC day, written for their stage.
   const today = utcDay();
   const topic = useMemo(() => topicForDay(today), [today]);
@@ -71,13 +71,28 @@ const App: React.FC = () => {
     if (userName && screen === Screen.Prompt) fetchWords();
   }, [currentPrompt, targetLanguage, proficiencyLevel, userName, screen, fetchWords]);
 
-  const handleOnboardingComplete = (name: string, language: string) => {
+  const handleOnboardingComplete = (name: string, language: string, stage: ProficiencyLevel, story: Background) => {
     localStorage.setItem('hue-username', name);
     localStorage.setItem('hue-language', language);
+    saveStage(stage);
+    saveBackground(story);
     setUserName(name);
     setTargetLanguage(language);
-    setProficiencyLevel(loadStage());
+    setProficiencyLevel(stage);
+    setBackground(story);
     setScreen(Screen.Prompt);
+  };
+
+  // A variety belongs to one language, so picking another language clears it.
+  const handleLanguageChange = (language: string) => {
+    if (language === targetLanguage) return;
+    localStorage.setItem('hue-language', language);
+    setTargetLanguage(language);
+    if (background.variety) {
+      const updated = { ...background, variety: '' };
+      saveBackground(updated);
+      setBackground(updated);
+    }
   };
 
   const handleRecordingComplete = useCallback(async (audioBlob: Blob) => {
@@ -159,7 +174,7 @@ const App: React.FC = () => {
           onNavigate={navigate}
           error={error}
           targetLanguage={targetLanguage}
-          onLanguageChange={setTargetLanguage}
+          onLanguageChange={handleLanguageChange}
           challengeWords={challengeWords}
           isLoadingWords={isLoadingWords}
           proficiencyLevel={proficiencyLevel}

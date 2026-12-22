@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { C, F, BtnPrimary, Label, Card } from './IOSFrame';
 import { LANGUAGES } from './LanguageSelector';
-import { ProficiencyLevel, STAGES } from '../types';
-import { DEFAULT_STAGE, STAGE_DESCRIPTIONS, saveStage } from '../utils/learner';
+import { Background, BACKGROUND_GAPS, BACKGROUND_ORIGINS, ProficiencyLevel, STAGES, VARIETY_MAX_LENGTH } from '../types';
+import { DEFAULT_STAGE, GAP_LABELS, ORIGIN_LABELS, STAGE_DESCRIPTIONS, VARIETY_PATTERN, normalizeBackground } from '../utils/learner';
 
-interface Props { onComplete: (name: string, language: string) => void; }
+interface Props { onComplete: (name: string, language: string, stage: ProficiencyLevel, background: Background) => void; }
 
 const TOTAL = 4;
 
@@ -74,36 +74,32 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [lang, setLang] = useState('Spanish');
+  const [variety, setVariety] = useState('');
+  const [origin, setOrigin] = useState<Background['origin'] | null>(null);
+  const [gap, setGap] = useState<Background['gap'] | null>(null);
   const [level, setLevel] = useState<ProficiencyLevel>(DEFAULT_STAGE);
-  const [goal, setGoal] = useState('regular');
   const [showDone, setShowDone] = useState(false);
 
   const titles = [
-    ["What should we\ncall you?", "Let's get started."],
-    ["What are you\nlearning?", "Choose your target language."],
-    ["What's your\ncurrent level?", "Hue will adapt to you."],
-    ["Set your\nlearning goal.", "How much time can you commit?"],
+    ["What should we\ncall you?", "Your first name is fine."],
+    ["Which language are\nyou getting back?", "Pick the one you used to speak."],
+    ["How did you\nknow it?", "And how long since you spoke it regularly?"],
+    ["Where are you\nwith it now?", "You can change this later in your profile."],
   ];
 
-  const canContinue = [name.trim().length > 0, !!lang, !!level, !!goal][step];
+  const varietyIsValid = VARIETY_PATTERN.test(variety.trim());
+  const canContinue = [name.trim().length > 0, !!lang && varietyIsValid, !!origin && !!gap, !!level][step];
 
   const next = () => {
+    if (!canContinue) return;
     if (step < TOTAL - 1) {
       setStep(s => s + 1);
     } else {
-      saveStage(level);
-      localStorage.setItem('hue-goal', goal);
+      const background = normalizeBackground({ origin, gap, variety });
       setShowDone(true);
-      setTimeout(() => onComplete(name.trim(), lang), 2200);
+      setTimeout(() => onComplete(name.trim(), lang, level, background), 2200);
     }
   };
-
-  const goals = [
-    { id: 'casual', label: 'Casual', desc: '5 min / day — light & flexible' },
-    { id: 'regular', label: 'Regular', desc: '10 min / day — steady progress' },
-    { id: 'serious', label: 'Serious', desc: '20 min / day — accelerated' },
-    { id: 'intensive', label: 'Intensive', desc: '30+ min / day — full immersion' },
-  ];
 
   const levels = STAGES.map(id => ({ id, desc: STAGE_DESCRIPTIONS[id] }));
 
@@ -133,10 +129,10 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
         </div>
       </div>
       <p className="comp-t1" style={{ marginTop: 28, fontSize: 24, fontWeight: 700, letterSpacing: '-0.6px', color: C.text, opacity: 0, textAlign: 'center' }}>
-        You're all set, {name.split(' ')[0]}.
+        Welcome back to {lang}, {name.split(' ')[0]}.
       </p>
       <p className="comp-t2" style={{ marginTop: 8, fontSize: 15, color: C.textSec, opacity: 0, textAlign: 'center' }}>
-        Your learning plan is ready.
+        Your first topic is ready.
       </p>
     </div>
   );
@@ -147,7 +143,7 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
       {/* Progress row */}
       <div style={{ display: 'flex', alignItems: 'center', padding: '8px 20px 0', gap: 12, height: 44 }}>
         {step > 0 ? (
-          <button onClick={() => setStep(s => s - 1)} style={{
+          <button onClick={() => setStep(s => s - 1)} aria-label="Previous step" style={{
             display: 'flex', alignItems: 'center', background: 'none', border: 'none',
             cursor: 'pointer', color: C.textSec, padding: 0,
           }}>
@@ -176,45 +172,90 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
         {/* Step 0: Name */}
         {step === 0 && (
           <div className="fade-in">
-            <Label style={{ marginBottom: 8 }}>Full name</Label>
+            <Label style={{ marginBottom: 8 }}>Your name</Label>
             <input
               className="hue-input"
               type="text"
-              placeholder="e.g. Jared Kim"
+              placeholder="e.g. Jared"
               value={name}
               onChange={e => setName(e.target.value)}
-              onKeyDown={e => e.key === 'Enter' && canContinue && next()}
+              onKeyDown={e => e.key === 'Enter' && next()}
               autoFocus
               style={{ marginTop: 8 }}
             />
           </div>
         )}
 
-        {/* Step 1: Language */}
+        {/* Step 1: Language and variety */}
         {step === 1 && (
-          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
-            {LANGUAGES.map(l => (
-              <button key={l.name} onClick={() => setLang(l.name)} style={{
-                display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px',
-                border: `1px solid ${lang === l.name ? C.blue : C.border}`,
-                background: lang === l.name ? '#2563eb08' : C.card,
-                borderRadius: 10, cursor: 'pointer', fontFamily: F.sans, fontSize: 15, fontWeight: 500, color: C.text,
-                transition: 'all 0.15s',
-              }}>
-                <span style={{ fontSize: 20 }}>{l.flag}</span>
-                <span style={{ flex: 1, textAlign: 'left' }}>{l.name}</span>
-                {lang === l.name && (
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.blue} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                    <polyline points="20,6 9,17 4,12"/>
-                  </svg>
-                )}
-              </button>
-            ))}
+          <div className="fade-in">
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 9 }}>
+              {LANGUAGES.map(l => (
+                <button key={l.name} onClick={() => setLang(l.name)} style={{
+                  display: 'flex', alignItems: 'center', gap: 12, padding: '14px 16px',
+                  border: `1px solid ${lang === l.name ? C.blue : C.border}`,
+                  background: lang === l.name ? '#2563eb08' : C.card,
+                  borderRadius: 10, cursor: 'pointer', fontFamily: F.sans, fontSize: 15, fontWeight: 500, color: C.text,
+                  transition: 'all 0.15s',
+                }}>
+                  <span style={{ fontSize: 20 }}>{l.flag}</span>
+                  <span style={{ flex: 1, textAlign: 'left' }}>{l.name}</span>
+                  {lang === l.name && (
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke={C.blue} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <polyline points="20,6 9,17 4,12"/>
+                    </svg>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            <Label style={{ marginTop: 24, marginBottom: 8 }}>Your variety (optional)</Label>
+            <input
+              className="hue-input"
+              type="text"
+              placeholder="e.g. Guatemalan, Andalusian, Québécois"
+              value={variety}
+              maxLength={VARIETY_MAX_LENGTH}
+              onChange={e => setVariety(e.target.value)}
+              onKeyDown={e => e.key === 'Enter' && next()}
+              aria-describedby="variety-note"
+            />
+            <p id="variety-note" style={{ fontSize: 13, color: varietyIsValid ? C.textMuted : C.red, marginTop: 8, lineHeight: 1.4 }}>
+              {varietyIsValid
+                ? "Regional and family words won't be marked as mistakes."
+                : 'Use letters, spaces and simple punctuation only.'}
+            </p>
           </div>
         )}
 
-        {/* Step 2: Level */}
+        {/* Step 2: How they knew it and how long ago */}
         {step === 2 && (
+          <div className="fade-in">
+            <Label style={{ marginBottom: 10 }}>Where it came from</Label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {BACKGROUND_ORIGINS.map(id => (
+                <button key={id} className={`sel-row ${origin === id ? 'active' : ''}`} onClick={() => setOrigin(id)}>
+                  <div className="sel-dot">
+                    {origin === id && <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#fff' }} />}
+                  </div>
+                  <p style={{ fontSize: 15, fontWeight: 600, color: C.text, textAlign: 'left' }}>{ORIGIN_LABELS[id]}</p>
+                </button>
+              ))}
+            </div>
+
+            <Label style={{ marginTop: 24, marginBottom: 10 }}>Years since you spoke it regularly</Label>
+            <div className="seg">
+              {BACKGROUND_GAPS.map(id => (
+                <button key={id} className={`seg-btn ${gap === id ? 'active' : ''}`} onClick={() => setGap(id)}>
+                  {GAP_LABELS[id]}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Step 3: Where they are now */}
+        {step === 3 && (
           <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
             {levels.map(l => (
               <button key={l.id} className={`sel-row ${level === l.id ? 'active' : ''}`} onClick={() => setLevel(l.id)}>
@@ -230,26 +271,9 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
           </div>
         )}
 
-        {/* Step 3: Goal */}
-        {step === 3 && (
-          <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-            {goals.map(g => (
-              <button key={g.id} className={`sel-row ${goal === g.id ? 'active' : ''}`} onClick={() => setGoal(g.id)}>
-                <div className="sel-dot">
-                  {goal === g.id && <div style={{ width: 8, height: 8, borderRadius: '50%', background: '#fff' }} />}
-                </div>
-                <div style={{ textAlign: 'left' }}>
-                  <p style={{ fontSize: 15, fontWeight: 600, color: C.text, marginBottom: 2 }}>{g.label}</p>
-                  <p style={{ fontSize: 13, color: C.textMuted }}>{g.desc}</p>
-                </div>
-              </button>
-            ))}
-          </div>
-        )}
-
         <div style={{ marginTop: 28 }}>
           <BtnPrimary onClick={next} disabled={!canContinue}>
-            {step === TOTAL - 1 ? 'Create my plan' : 'Continue'}
+            {step === TOTAL - 1 ? 'Start' : 'Continue'}
           </BtnPrimary>
         </div>
       </div>
