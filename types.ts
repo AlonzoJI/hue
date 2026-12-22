@@ -38,6 +38,20 @@ export interface ChallengeWordFeedback {
   feedback: string;
 }
 
+/** Something they still have, quoted from their own answer. */
+export interface KeptItem {
+  quote: string;
+  note: string;
+}
+
+/** A word they reached for and couldn't find. */
+export interface WordGap {
+  said: string; // What they said instead, from the transcription.
+  word: string; // The word in the target language.
+  meaning: string; // Short English meaning.
+  example: string; // Their own sentence with the word in place.
+}
+
 export interface AIFeedback {
   grammar: FeedbackItem;
   pronunciation: FeedbackItem;
@@ -47,6 +61,8 @@ export interface AIFeedback {
   overallScore: number; // 1-100
   challengeWordsUsed: ChallengeWordFeedback[];
   targetShare?: number; // Percent of words in the target language. Missing on older recordings.
+  kept?: KeptItem[]; // Missing on older recordings.
+  gaps?: WordGap[]; // Missing on older recordings.
 }
 
 export interface Recording {

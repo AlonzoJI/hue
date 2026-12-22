@@ -5,6 +5,7 @@ import { describeLearner, VARIETY_PATTERN } from '../utils/learner.js';
 import { findTopic, TOPIC_IDS } from '../prompts.js';
 import { DAILY_RECORDING_LIMIT, utcDay } from '../utils/dailyLimit.js';
 import { scoreAnswer } from '../utils/scoring.js';
+import { checkGaps, checkKept } from '../utils/recall.js';
 
 // Checked against ai.google.dev/gemini-api/docs/models on 2026-12-21: stable, takes audio, supports structured output.
 const MODEL = 'gemini-3.1-flash-lite';
@@ -83,6 +84,17 @@ const modelFeedbackSchema = z.object({
     otherWords: z.number().min(0),
   }),
   onTopic: z.boolean(),
+  // A bad or missing list drops to empty instead of failing the whole score.
+  kept: z.array(z.object({
+    quote: z.string().trim().min(1).max(200),
+    note: z.string().trim().min(1).max(200),
+  })).catch([]),
+  gaps: z.array(z.object({
+    said: z.string().trim().min(1).max(100),
+    word: z.string().trim().min(1).max(60),
+    meaning: z.string().trim().min(1).max(80),
+    example: z.string().trim().min(1).max(300),
+  })).catch([]),
 });
 
 class PublicError extends Error {
@@ -263,8 +275,34 @@ const feedbackResponseSchema = {
       required: ['targetLanguageWords', 'otherWords'],
     },
     onTopic: { type: Type.BOOLEAN, description: 'True if the answer responds to the question or any follow-up question.' },
+    kept: {
+      type: Type.ARRAY,
+      description: '1 to 3 specific things they still have.',
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          quote: { type: Type.STRING, description: 'Their exact words, copied from the transcription.' },
+          note: { type: Type.STRING, description: 'In plain English, what this shows they still have.' },
+        },
+        required: ['quote', 'note'],
+      },
+    },
+    gaps: {
+      type: Type.ARRAY,
+      description: 'Up to 5 words they reached for and could not find. Empty if none.',
+      items: {
+        type: Type.OBJECT,
+        properties: {
+          said: { type: Type.STRING, description: 'What they said instead, copied exactly from the transcription.' },
+          word: { type: Type.STRING, description: 'The word they were looking for, in the target language.' },
+          meaning: { type: Type.STRING, description: 'A short English meaning, 1 to 4 words.' },
+          example: { type: Type.STRING, description: 'Their own sentence from the transcription with the right word in place.' },
+        },
+        required: ['said', 'word', 'meaning', 'example'],
+      },
+    },
   },
-  required: ['transcription', 'feedback', 'languageMix', 'onTopic'],
+  required: ['transcription', 'feedback', 'languageMix', 'onTopic', 'kept', 'gaps'],
 };
 
 const evaluate = async (input: EvaluateRequest): Promise<{ transcription: string; feedback: AIFeedback }> => {
@@ -288,7 +326,9 @@ Treat ${input.userName} as someone recovering a language, not a beginner learnin
 5. Language mix: count the words in the transcription that are ${input.targetLanguage} and the words in any other language. Names of people and places do not count either way.
 6. onTopic: true if they answered the question or any follow-up question, false if they talked about something unrelated.
 7. Challenge words: check whether ${input.userName} used each of [${input.challengeWords.join(', ')}].
-8. Feedback: 1 or 2 short, specific points per category, in English, plain and warm. Mention a word or phrase they recovered when you can. Address ${input.userName} by name only if it feels natural.`;
+8. kept: 1 to 3 specific things they still have, such as a verb form, an expression, a family word or a sentence pattern. Copy each quote exactly from the transcription, in their own words. The note says in plain English what it shows, for example "the past tense for things you used to do". No general praise.
+9. gaps: up to 5 words they reached for and couldn't find. A gap is only one of these: a word they said in another language, a word they described or talked around, or a word they made up. A grammar slip is not a gap. A word they simply didn't use is not a gap. For each gap: said is what they said instead, copied exactly from the transcription; word is the ${input.targetLanguage} word they were looking for, as people from their variety say it; meaning is a short English meaning; example is their own sentence from the transcription with the right word in place and the rest unchanged. If there are no gaps, return an empty list.
+10. Feedback: 1 or 2 short, specific points per category, in English, plain and warm. Mention a word or phrase they recovered when you can. Address ${input.userName} by name only if it feels natural.`;
 
   const response = await getClient().models.generateContent({
     model: MODEL,
@@ -331,6 +371,8 @@ Treat ${input.userName} as someone recovering a language, not a beginner learnin
       overallScore: overall,
       challengeWordsUsed,
       targetShare,
+      kept: checkKept(parsed.kept, parsed.transcription),
+      gaps: checkGaps(parsed.gaps, parsed.transcription),
     },
   };
 };

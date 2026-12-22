@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { AIFeedback } from '../types';
 import { C, F, NavBar, Label, Card, BtnPrimary, BtnSecondary, StatRow } from './IOSFrame';
+import { languageCode } from '../utils/languageCodes';
 
 interface Props {
   feedback: AIFeedback;
@@ -21,6 +22,47 @@ const MetricBar: React.FC<{ label: string; score: number }> = ({ label, score })
     </div>
   </div>
 );
+
+/** What they still have and the words that got away. Both are missing on older recordings. */
+const Recall: React.FC<{ feedback: AIFeedback; lang: string }> = ({ feedback, lang }) => {
+  const kept = feedback.kept ?? [];
+  const gaps = feedback.gaps ?? [];
+  if (kept.length === 0 && gaps.length === 0) return null;
+  return (
+    <>
+      {kept.length > 0 && (
+        <div style={{ marginBottom: 16 }}>
+          <Label style={{ marginBottom: 10 }}>Still there</Label>
+          <Card>
+            {kept.map((item, i) => (
+              <div key={i} style={{ padding: '12px 16px', borderTop: i > 0 ? `1px solid ${C.divider}` : 'none' }}>
+                <p lang={lang} style={{ fontSize: 15, fontWeight: 600, color: C.text, lineHeight: 1.4, marginBottom: 4 }}>"{item.quote}"</p>
+                <p style={{ fontSize: 13, color: C.textSec, lineHeight: 1.45 }}>{item.note}</p>
+              </div>
+            ))}
+          </Card>
+        </div>
+      )}
+      {gaps.length > 0 && (
+        <div style={{ marginBottom: 16 }}>
+          <Label style={{ marginBottom: 10 }}>Words that got away</Label>
+          <Card>
+            {gaps.map((gap, i) => (
+              <div key={i} style={{ padding: '12px 16px', borderTop: i > 0 ? `1px solid ${C.divider}` : 'none' }}>
+                <p style={{ fontSize: 15, lineHeight: 1.4, marginBottom: 4 }}>
+                  <span lang={lang} style={{ fontWeight: 600, color: C.purple }}>{gap.word}</span>
+                  <span style={{ color: C.textMuted, fontSize: 13 }}> {gap.meaning}</span>
+                </p>
+                <p style={{ fontSize: 13, color: C.textSec, lineHeight: 1.45 }}>You said "{gap.said}"</p>
+                <p lang={lang} style={{ fontSize: 13, color: C.text, lineHeight: 1.45, marginTop: 4 }}>{gap.example}</p>
+              </div>
+            ))}
+          </Card>
+        </div>
+      )}
+    </>
+  );
+};
 
 const FeedbackScreen: React.FC<Props> = ({ feedback, transcription, targetLanguage, onContinue, onRetry }) => {
   const [tab, setTab] = useState<'summary' | 'transcript' | 'tips'>('summary');
@@ -92,6 +134,7 @@ const FeedbackScreen: React.FC<Props> = ({ feedback, transcription, targetLangua
         {/* Summary tab */}
         {tab === 'summary' && (
           <div className="fade-in">
+            <Recall feedback={feedback} lang={languageCode(targetLanguage)} />
             <Card style={{ marginBottom: 16 }}>
               <MetricBar label="Fluency" score={feedback.fluency.score} />
               <MetricBar label="Vocabulary" score={feedback.vocabulary.score} />
