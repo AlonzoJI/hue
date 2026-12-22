@@ -10,6 +10,9 @@
   --soft: #767676;         /* Only the gray half of large headings */
   --quiet: #f0f0ee;        /* Quiet buttons */
   --track: #ececea;        /* Empty part of a bar */
+  --bar: #b9b9b5;          /* Small skill bars in History */
+  --ink-hover: #333333;    /* Black button under the pointer */
+  --quiet-hover: #e4e4e1;  /* Quiet button under the pointer */
   --marigold: #ffc21a;     /* A word that got away, and the recording panel */
   --marigold-soft: #ffe08a;/* A lost word inside running text */
   --on-ink: #ffffff;       /* Text on a black button */
@@ -66,9 +69,9 @@ a { color: var(--ink); text-decoration: none; }
   font-size: 18px; line-height: 26px; font-weight: 500;
   background: var(--ink); color: var(--on-ink);
 }
-.pill:hover:not(:disabled) { background: #333333; }
+.pill:hover:not(:disabled) { background: var(--ink-hover); }
 .pill-quiet { background: var(--quiet); color: var(--ink); }
-.pill-quiet:hover:not(:disabled) { background: #e4e4e1; }
+.pill-quiet:hover:not(:disabled) { background: var(--quiet-hover); }
 .pill-md { min-height: 48px; padding: 12px 22px; font-size: 16px; line-height: 24px; }
 .pill:disabled { opacity: 0.4; }
 .pill-wide { width: 100%; }
@@ -104,7 +107,7 @@ a { color: var(--ink); text-decoration: none; }
   width: 100%; max-width: 520px; padding: 8px 0; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0;
   font-size: 24px; line-height: 32px; font-weight: 500; letter-spacing: -0.02em; background: transparent; outline: none;
 }
-.field-input::placeholder { color: #a3a3a3; }
+.field-input::placeholder { color: var(--muted); }
 .field-input:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; }
 select.field-input { appearance: auto; }
 

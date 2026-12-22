@@ -1,6 +1,6 @@
 import type React from 'react';
 import type { Recording } from '../../types';
-import { dayLabel, sessionTitle } from '../../utils/sessions';
+import { dayLabel, sessionTitle, wordsGotAway } from '../../utils/sessions';
 
 /**
  * A click handler for a link that opens a session. Plain clicks stay in the app; a middle click or
@@ -15,12 +15,10 @@ export const openOnPlainClick = (open: () => void) => (event: React.MouseEvent<H
 /** How many words got away, or null on older sessions that never saved them. */
 export const lostCount = (rec: Recording) => rec.feedback.gaps?.length ?? null;
 
-/** "One word got away." or "3 words got away." Null when it isn't known. */
+/** "One word got away." or "Three words got away." Null when it isn't known. */
 export const lostText = (rec: Recording) => {
   const lost = lostCount(rec);
-  if (lost === null) return null;
-  if (lost === 0) return 'No words got away.';
-  return lost === 1 ? 'One word got away.' : `${lost} words got away.`;
+  return lost === null ? null : wordsGotAway(lost);
 };
 
 /** What a screen reader hears for a link to a session. */

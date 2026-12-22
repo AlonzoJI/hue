@@ -45,7 +45,8 @@ test('markPhrases leaves text alone when nothing matches', () => {
 test('gapsText counts in plain words', () => {
   assert.equal(gapsText(0), 'No words got away.');
   assert.equal(gapsText(1), 'One word got away.');
-  assert.equal(gapsText(3), '3 words got away.');
+  assert.equal(gapsText(3), 'Three words got away.');
+  assert.equal(gapsText(12), '12 words got away.');
 });
 
 test('old sessions never mention lost words', () => {

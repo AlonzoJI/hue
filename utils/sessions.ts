@@ -47,3 +47,9 @@ export const dayLabel = (iso: string, now = new Date()) => {
     ...(date.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
   });
 };
+
+const COUNT_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+
+/** "No words got away.", "One word got away.", "Two words got away." Numbers past nine stay as digits. */
+export const wordsGotAway = (count: number) =>
+  `${COUNT_WORDS[count] ?? count} ${count === 1 ? 'word' : 'words'} got away.`;

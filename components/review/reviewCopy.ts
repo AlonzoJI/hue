@@ -1,5 +1,6 @@
 import type { AIFeedback, Recording } from '../../types';
 import { findSpans, usesSpaces } from '../../utils/strip';
+import { wordsGotAway } from '../../utils/sessions';
 
 /** The five skills in the order the app shows them everywhere. */
 export const SKILL_NAMES = [
@@ -46,9 +47,8 @@ export const markPhrases = (text: string, phrases: readonly string[], lang: stri
   return pieces;
 };
 
-/** "One word got away.", "3 words got away." or "No words got away." */
-export const gapsText = (count: number) =>
-  count === 0 ? 'No words got away.' : count === 1 ? 'One word got away.' : `${count} words got away.`;
+/** "One word got away.", "Three words got away." or "No words got away." */
+export const gapsText = wordsGotAway;
 
 /** The skill with the highest score. The first one wins a tie. */
 export const strongestSkill = (feedback: AIFeedback) =>

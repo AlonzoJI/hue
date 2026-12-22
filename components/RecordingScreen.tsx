@@ -31,7 +31,9 @@ const RecordingScreen: React.FC<RecordingScreenProps> = ({
   } = useRecorder({ onRecordingComplete });
   const [seconds, setSeconds] = useState(0);
   // Set once the person finishes or cancels, so a second key or click does nothing.
-  const leavingRef = useRef(false);
+  // Cancel still works after finishing, so a recording that never comes back can't trap anyone.
+  const finishedRef = useRef(false);
+  const cancelledRef = useRef(false);
 
   useEffect(() => { startRecording(); }, [startRecording]);
   // Start at the question, not wherever the practice page was scrolled to.
@@ -46,17 +48,20 @@ const RecordingScreen: React.FC<RecordingScreenProps> = ({
   }, [isRecording, readElapsedSeconds]);
 
   const finish = useCallback(() => {
-    if (!isRecording || leavingRef.current) return;
-    leavingRef.current = true;
+    if (!isRecording || finishedRef.current || cancelledRef.current) return;
+    finishedRef.current = true;
     stopRecording();
   }, [isRecording, stopRecording]);
 
   const cancel = useCallback(() => {
-    if (leavingRef.current) return;
-    leavingRef.current = true;
+    if (cancelledRef.current) return;
+    cancelledRef.current = true;
     cancelRecording();
     onCancel();
   }, [cancelRecording, onCancel]);
+
+  // An error ends the attempt; "Try again" starts a new one that can be finished.
+  useEffect(() => { if (error) finishedRef.current = false; }, [error]);
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

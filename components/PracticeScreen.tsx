@@ -3,7 +3,7 @@ import { ChallengeWord, ProficiencyLevel, Recording, ShownTopic, TopicToggle } f
 import { Actions, ErrorText, Heading, Note, Pill, TextButton } from '../ui/parts';
 import { useSpeech } from '../hooks/useSpeech';
 import AnswerStrip from './AnswerStrip';
-import { dayLabel, sessionTitle } from '../utils/sessions';
+import { dayLabel, sessionTitle, wordsGotAway } from '../utils/sessions';
 import { languageCode } from '../utils/languageCodes';
 import { routeHref } from '../utils/route';
 import './practice/practice.css';
@@ -30,15 +30,8 @@ export interface PracticeScreenProps {
   error: string | null;
 }
 
-const NUMBER_WORDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
-
 /** "Two words got away." Old sessions have no saved gaps, so they get nothing. */
-const lostWordsLine = (gapCount: number | undefined) => {
-  if (gapCount === undefined) return null;
-  if (gapCount === 0) return 'Nothing got away.';
-  const count = NUMBER_WORDS[gapCount] ?? String(gapCount);
-  return `${count} ${gapCount === 1 ? 'word' : 'words'} got away.`;
-};
+const lostWordsLine = (gapCount: number | undefined) => (gapCount === undefined ? null : wordsGotAway(gapCount));
 
 /** Listen reads the question aloud. Hidden when the device has no voice for the language. */
 const ListenButton: React.FC<{ text: string; lang: string }> = ({ text, lang }) => {

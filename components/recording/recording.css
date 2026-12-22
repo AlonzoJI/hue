@@ -6,6 +6,7 @@
 }
 .rec-cancel {
   align-self: flex-start; min-height: 44px; padding: 10px 0; font-weight: 500; color: var(--ink);
+  text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px;
 }
 .rec-cancel:hover { color: var(--muted); }
 .rec-question { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }

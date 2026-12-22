@@ -100,7 +100,11 @@ export const useRecorder = ({ onRecordingComplete }: UseRecorderProps) => {
             recorder.onstop = () => {
                 if (stoppingRef.current === recorder) stoppingRef.current = null;
                 releaseMicrophone(stream);
-                if (chunks.length === 0) return;
+                if (chunks.length === 0) {
+                    // Stopped before any audio arrived. Say so, so the screen can offer another try.
+                    setError("Nothing was recorded. Please try again.");
+                    return;
+                }
                 // Safari records audio/mp4, Chrome and Firefox record webm or ogg.
                 const mimeType = recorder.mimeType || chunks[0].type || 'audio/webm';
                 onCompleteRef.current(new Blob(chunks, { type: mimeType }), session.durationSeconds ?? 0);

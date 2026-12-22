@@ -239,6 +239,8 @@ const App: React.FC = () => {
     const frame = requestAnimationFrame(() => {
       const heading = document.querySelector<HTMLElement>('h1');
       if (!heading || heading.contains(document.activeElement)) return;
+      // A field that took focus on purpose (the name on the first onboarding step) keeps it.
+      if (document.activeElement?.matches('input, select, textarea')) return;
       heading.setAttribute('tabindex', '-1');
       heading.focus({ preventScroll: true });
     });
@@ -271,7 +273,11 @@ const App: React.FC = () => {
           recording={recording}
           isNew
           primary={{ label: 'Done', onClick: () => setFlow({ kind: 'complete' }) }}
-          secondary={{ label: 'Try again', onClick: () => openSection('practice') }}
+          secondary={{
+            label: 'Try again',
+            // Straight into a new recording of the same question, or back to Practice when none are left today.
+            onClick: () => (getRecordingsLeftToday() > 0 ? setFlow({ kind: 'recording' }) : openSection('practice')),
+          }}
         />,
       };
     }

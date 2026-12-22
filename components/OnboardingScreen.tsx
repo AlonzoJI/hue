@@ -40,7 +40,7 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
   };
 
   if (done) return (
-    <div className="bare">
+    <main className="bare">
       <div className="bare-page" style={{ justifyContent: 'center' }}>
         <Heading
           main={`Welcome back to ${lang}, ${name.trim().split(' ')[0]}.`}
@@ -48,11 +48,11 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
           className="fade-in"
         />
       </div>
-    </div>
+    </main>
   );
 
   return (
-    <div className="bare">
+    <main className="bare">
       <form
         className="bare-page"
         onSubmit={event => { event.preventDefault(); next(); }}
@@ -137,7 +137,7 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
           {step > 0 && <TextButton onClick={() => setStep(s => s - 1)}>Back</TextButton>}
         </div>
       </form>
-    </div>
+    </main>
   );
 };
 
