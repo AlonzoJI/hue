@@ -5,6 +5,7 @@ import { LANGUAGES } from '../utils/languages';
 import { ChoiceList, Heading, Note, Pill, TextButton, TextField } from '../ui/parts';
 import AccountSection from './profile/AccountSection';
 import DataSection from './profile/DataSection';
+import { useAccount } from '../account/AccountContext';
 
 interface Props {
   userName: string;
@@ -23,6 +24,7 @@ const ProfileScreen: React.FC<Props> = ({
   userName, targetLanguage, onLanguageChange, background, onVarietyChange, stage, onStageChange, sessions, onClearHistory,
 }) => {
   const sessionCount = sessions.length;
+  const signedIn = useAccount().account.status === 'signed-in';
   const [variety, setVariety] = useState(background.variety);
   const [confirmClear, setConfirmClear] = useState(false);
   const varietyIsValid = VARIETY_PATTERN.test(variety.trim());
@@ -87,11 +89,11 @@ const ProfileScreen: React.FC<Props> = ({
         <Note>
           {sessionCount === 0
             ? 'No sessions saved yet.'
-            : `${sessionCount} ${sessionCount === 1 ? 'session is' : 'sessions are'} saved in this browser only.`}
+            : `${sessionCount} ${sessionCount === 1 ? 'session is' : 'sessions are'} saved ${signedIn ? 'in this browser and your account' : 'in this browser only'}.`}
         </Note>
         {sessionCount > 0 && (confirmClear ? (
           <div role="group" aria-label="Confirm clearing history" style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            <p className="t-large">Delete every saved session? This can't be undone.</p>
+            <p className="t-large">{signedIn ? "Delete every saved session, here and in your account? This can't be undone." : "Delete every saved session? This can't be undone."}</p>
             <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px 24px' }}>
               <Pill size="md" onClick={async () => { await onClearHistory(); setConfirmClear(false); }}>Delete all sessions</Pill>
               <TextButton onClick={() => setConfirmClear(false)}>Keep them</TextButton>
