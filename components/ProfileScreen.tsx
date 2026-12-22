@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from 'react';
-import { Background, ProficiencyLevel, STAGES, VARIETY_MAX_LENGTH } from '../types';
+import { Background, ProficiencyLevel, Recording, STAGES, VARIETY_MAX_LENGTH } from '../types';
 import { STAGE_DESCRIPTIONS, VARIETY_PATTERN } from '../utils/learner';
 import { LANGUAGES } from '../utils/languages';
 import { ChoiceList, Heading, Note, Pill, TextButton, TextField } from '../ui/parts';
+import AccountSection from './profile/AccountSection';
+import DataSection from './profile/DataSection';
 
 interface Props {
   userName: string;
@@ -12,13 +14,15 @@ interface Props {
   onVarietyChange: (variety: string) => void;
   stage: ProficiencyLevel;
   onStageChange: (stage: ProficiencyLevel) => void;
-  sessionCount: number;
+  /** Every session for whoever is using Hue, newest first. */
+  sessions: Recording[];
   onClearHistory: () => Promise<void>;
 }
 
 const ProfileScreen: React.FC<Props> = ({
-  userName, targetLanguage, onLanguageChange, background, onVarietyChange, stage, onStageChange, sessionCount, onClearHistory,
+  userName, targetLanguage, onLanguageChange, background, onVarietyChange, stage, onStageChange, sessions, onClearHistory,
 }) => {
+  const sessionCount = sessions.length;
   const [variety, setVariety] = useState(background.variety);
   const [confirmClear, setConfirmClear] = useState(false);
   const varietyIsValid = VARIETY_PATTERN.test(variety.trim());
@@ -76,6 +80,8 @@ const ProfileScreen: React.FC<Props> = ({
         />
       </section>
 
+      <AccountSection />
+
       <section aria-labelledby="profile-history" style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <Heading as="h2" size="title" id="profile-history" main="Practice history" />
         <Note>
@@ -95,6 +101,8 @@ const ProfileScreen: React.FC<Props> = ({
           <TextButton style={{ alignSelf: 'flex-start' }} onClick={() => setConfirmClear(true)}>Clear practice history</TextButton>
         ))}
       </section>
+
+      <DataSection sessions={sessions} />
     </div>
   );
 };

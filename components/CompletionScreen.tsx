@@ -1,6 +1,7 @@
 import React from 'react';
 import { Heading, Note, Pill, TextButton } from '../ui/parts';
 import { streakText } from '../utils/sessions';
+import SignInOffer from './SignInOffer';
 
 interface Props {
   streak: number;
@@ -17,6 +18,7 @@ const CompletionScreen: React.FC<Props> = ({ streak, onJourney, onPractice }) =>
       <Pill onClick={onJourney}>See your journey</Pill>
       <TextButton onClick={onPractice}>Back to practice</TextButton>
     </div>
+    <SignInOffer />
   </div>
 );
 

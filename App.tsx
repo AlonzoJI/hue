@@ -12,12 +12,14 @@ import HistoryScreen from './components/HistoryScreen';
 import ProfileScreen from './components/ProfileScreen';
 import OnboardingScreen from './components/OnboardingScreen';
 import { evaluateSpeech, getLocalizedTopic } from './services/geminiService';
-import { initDB, saveRecordingToDB, getRecordingsFromDB, clearAllRecordingsFromDB } from './services/db';
-import { loadBackground, loadStage, normalizeBackground, normalizeStage, saveBackground, saveStage } from './utils/learner';
+import { useAccount } from './account/AccountContext';
+import { useSessions } from './store/useSessions';
+import SyncNotices from './sync/SyncNotices';
+import { loadBackground, loadStage, normalizeBackground, saveBackground, saveStage } from './utils/learner';
 import { DAILY_RECORDING_LIMIT, getRecordingsLeftToday, nextUtcMidnight, utcDay } from './utils/dailyLimit';
 import { topicForDay } from './prompts';
 import { languageCode } from './utils/languageCodes';
-import { newestFirst, streakDays } from './utils/sessions';
+import { streakDays } from './utils/sessions';
 import { Section, SECTION_LABELS, useHashRoute } from './utils/route';
 
 /** Steps of a practice session. They sit on top of the current route and have no address of their own. */
@@ -31,12 +33,13 @@ type Flow =
 const NO_FLOW: Flow = { kind: 'none' };
 
 const App: React.FC = () => {
-  const [ready, setReady] = useState(false);
+  const { account } = useAccount();
+  // Sessions for whoever is using Hue: this browser signed out, or the signed-in account.
+  const { ready, sessions: pastRecordings, addSession, clearSessions } = useSessions(account);
   const [flow, setFlow] = useState<Flow>(NO_FLOW);
   const { route, go } = useHashRoute();
   const [error, setError] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
-  const [pastRecordings, setPastRecordings] = useState<Recording[]>([]);
   // Old saved levels (Beginner, Intermediate, Expert) load as Understanding.
   const [proficiencyLevel, setProficiencyLevel] = useState<ProficiencyLevel>(loadStage);
   // Set in onboarding. People who onboarded before day 2 keep the defaults.
@@ -66,19 +69,7 @@ const App: React.FC = () => {
   topicKeyRef.current = topicKey;
 
   useEffect(() => {
-    const init = async () => {
-      try {
-        setUserName(localStorage.getItem('hue-username'));
-        await initDB();
-        const recordings = await getRecordingsFromDB();
-        // Recordings saved before the relearner stages keep opening, with their old level mapped.
-        const migrated = recordings.map(rec => ({ ...rec, proficiencyLevel: normalizeStage(rec.proficiencyLevel) }));
-        setPastRecordings(newestFirst(migrated));
-      } finally {
-        setReady(true);
-      }
-    };
-    init();
+    setUserName(localStorage.getItem('hue-username'));
   }, []);
 
   // A new topic, stage or language starts in the target language, except at Fragments, which starts in English.
@@ -155,10 +146,7 @@ const App: React.FC = () => {
     setProficiencyLevel(stage);
   };
 
-  const handleClearHistory = async () => {
-    await clearAllRecordingsFromDB();
-    setPastRecordings([]);
-  };
+  const handleClearHistory = clearSessions;
 
   const handleRecordingComplete = useCallback(async (audioBlob: Blob, durationSeconds: number) => {
     setFlow({ kind: 'loading' });
@@ -188,15 +176,14 @@ const App: React.FC = () => {
           },
         }),
       };
-      await saveRecordingToDB(newRecording);
-      setPastRecordings(prev => [newRecording, ...prev]);
+      await addSession(newRecording);
       setFlow({ kind: 'review', id: newRecording.id });
     } catch (err) {
       setError(err instanceof Error && err.message ? err.message : 'Failed to evaluate. Please try again.');
       setFlow(NO_FLOW);
       go({ name: 'practice' });
     }
-  }, [topic.id, currentPrompt, targetLanguage, proficiencyLevel, background, challengeWords, userName, go]);
+  }, [topic.id, currentPrompt, targetLanguage, proficiencyLevel, background, challengeWords, userName, go, addSession]);
 
   /** Menu links and in-app buttons: leave any session step and open the section. */
   const openSection = useCallback((section: Section) => {
@@ -316,7 +303,7 @@ const App: React.FC = () => {
             onVarietyChange={handleVarietyChange}
             stage={proficiencyLevel}
             onStageChange={handleStageChange}
-            sessionCount={pastRecordings.length}
+            sessions={pastRecordings}
             onClearHistory={handleClearHistory}
           />,
         };
@@ -355,6 +342,7 @@ const App: React.FC = () => {
   const { active, content } = renderContent();
   return (
     <AppShell active={active} streak={streak} onNavigate={openSection}>
+      <SyncNotices />
       {content}
     </AppShell>
   );
