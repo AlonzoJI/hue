@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { C, F, StatusBar, HomeIndicator, BtnPrimary, Label, Card } from './IOSFrame';
 import { LANGUAGES } from './LanguageSelector';
-import { ProficiencyLevel } from '../types';
+import { ProficiencyLevel, STAGES } from '../types';
+import { DEFAULT_STAGE, STAGE_DESCRIPTIONS, saveStage } from '../utils/learner';
 
 interface Props { onComplete: (name: string, language: string) => void; }
 
@@ -73,7 +74,7 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [lang, setLang] = useState('Spanish');
-  const [level, setLevel] = useState<ProficiencyLevel>('Beginner');
+  const [level, setLevel] = useState<ProficiencyLevel>(DEFAULT_STAGE);
   const [goal, setGoal] = useState('regular');
   const [showDone, setShowDone] = useState(false);
 
@@ -90,7 +91,7 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
     if (step < TOTAL - 1) {
       setStep(s => s + 1);
     } else {
-      localStorage.setItem('hue-proficiency', level);
+      saveStage(level);
       localStorage.setItem('hue-goal', goal);
       setShowDone(true);
       setTimeout(() => onComplete(name.trim(), lang), 2200);
@@ -104,11 +105,7 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
     { id: 'intensive', label: 'Intensive', desc: '30+ min / day — full immersion' },
   ];
 
-  const levels: { id: ProficiencyLevel; desc: string }[] = [
-    { id: 'Beginner', desc: 'Just starting out — guided prompts, simple vocabulary.' },
-    { id: 'Intermediate', desc: 'Conversational foundation — richer topics and feedback.' },
-    { id: 'Expert', desc: 'Near-fluent — idioms, nuance, advanced grammar.' },
-  ];
+  const levels = STAGES.map(id => ({ id, desc: STAGE_DESCRIPTIONS[id] }));
 
   if (showSplash) return <Splash onDone={() => setShowSplash(false)} />;
 

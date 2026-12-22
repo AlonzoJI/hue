@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useEffect } from 'react';
-import { Screen, AIFeedback, Recording, ProficiencyLevel } from './types';
+import { Screen, AIFeedback, Recording, ProficiencyLevel, Background } from './types';
 import PromptScreen from './components/PromptScreen';
 import RecordingScreen from './components/RecordingScreen';
 import LoadingScreen from './components/LoadingScreen';
@@ -11,6 +11,7 @@ import OnboardingScreen from './components/OnboardingScreen';
 import { evaluateSpeech, getChallengeWords } from './services/geminiService';
 import { initDB, saveRecordingToDB, getRecordingsFromDB, clearAllRecordingsFromDB } from './services/db';
 import { IOSDevice } from './components/IOSFrame';
+import { loadBackground, loadStage, normalizeStage, saveStage } from './utils/learner';
 import { DAILY_RECORDING_LIMIT, getRecordingsLeftToday, nextUtcMidnight } from './utils/dailyLimit';
 
 const PROMPTS = [
@@ -31,9 +32,10 @@ const App: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [userName, setUserName] = useState<string | null>(null);
   const [pastRecordings, setPastRecordings] = useState<Recording[]>([]);
-  const [proficiencyLevel, setProficiencyLevel] = useState<ProficiencyLevel>(() =>
-    (localStorage.getItem('hue-proficiency') as ProficiencyLevel) || 'Beginner'
-  );
+  // Old saved levels (Beginner, Intermediate, Expert) load as Understanding.
+  const [proficiencyLevel, setProficiencyLevel] = useState<ProficiencyLevel>(loadStage);
+  // Saved with defaults until the background screens exist.
+  const [background] = useState<Background>(loadBackground);
   const [targetLanguage, setTargetLanguage] = useState<string>(() =>
     localStorage.getItem('hue-language') || 'Spanish'
   );
@@ -47,7 +49,9 @@ const App: React.FC = () => {
         setUserName(storedName);
         await initDB();
         const recordings = await getRecordingsFromDB();
-        setPastRecordings(recordings.sort((a, b) => new Date(b.id).getTime() - new Date(a.id).getTime()));
+        // Recordings saved before the relearner stages keep opening, with their old level mapped.
+        const migrated = recordings.map(rec => ({ ...rec, proficiencyLevel: normalizeStage(rec.proficiencyLevel) }));
+        setPastRecordings(migrated.sort((a, b) => new Date(b.id).getTime() - new Date(a.id).getTime()));
         setScreen(storedName ? Screen.Prompt : Screen.Onboarding);
       } catch {
         setScreen(Screen.Prompt);
@@ -60,14 +64,14 @@ const App: React.FC = () => {
     setIsLoadingWords(true);
     // Leave any scoring error in place: this runs every time the practice screen opens.
     try {
-      const words = await getChallengeWords(currentPrompt, targetLanguage, proficiencyLevel);
+      const words = await getChallengeWords(currentPrompt, targetLanguage, proficiencyLevel, background);
       setChallengeWords(words);
     } catch {
       setChallengeWords([]);
     } finally {
       setIsLoadingWords(false);
     }
-  }, [currentPrompt, targetLanguage, proficiencyLevel]);
+  }, [currentPrompt, targetLanguage, proficiencyLevel, background]);
 
   useEffect(() => {
     if (userName && screen === Screen.Prompt) fetchWords();
@@ -78,15 +82,14 @@ const App: React.FC = () => {
     localStorage.setItem('hue-language', language);
     setUserName(name);
     setTargetLanguage(language);
-    const savedLevel = localStorage.getItem('hue-proficiency') as ProficiencyLevel;
-    if (savedLevel) setProficiencyLevel(savedLevel);
+    setProficiencyLevel(loadStage());
     setScreen(Screen.Prompt);
   };
 
   const handleRecordingComplete = useCallback(async (audioBlob: Blob) => {
     setScreen(Screen.Loading);
     try {
-      const result = await evaluateSpeech(audioBlob, targetLanguage, proficiencyLevel, currentPrompt, challengeWords, userName || 'User');
+      const result = await evaluateSpeech(audioBlob, targetLanguage, proficiencyLevel, currentPrompt, challengeWords, userName || 'User', background);
       if (result.transcription && result.feedback) {
         setFeedback(result.feedback);
         setTranscription(result.transcription);
@@ -99,6 +102,7 @@ const App: React.FC = () => {
           targetLanguage,
           challengeWords,
           proficiencyLevel,
+          background,
         };
         await saveRecordingToDB(newRecording);
         setPastRecordings(prev => [newRecording, ...prev]);
@@ -110,7 +114,7 @@ const App: React.FC = () => {
       setError(err instanceof Error && err.message ? err.message : 'Failed to evaluate. Please try again.');
       setScreen(Screen.Prompt);
     }
-  }, [currentPrompt, targetLanguage, proficiencyLevel, challengeWords, userName]);
+  }, [currentPrompt, targetLanguage, proficiencyLevel, background, challengeWords, userName]);
 
   const navigate = (s: Screen) => {
     setError(null);
@@ -138,7 +142,7 @@ const App: React.FC = () => {
       case Screen.Profile:
         return <ProfileScreen
           proficiency={proficiencyLevel}
-          setProficiency={setProficiencyLevel}
+          setProficiency={(stage: ProficiencyLevel) => { saveStage(stage); setProficiencyLevel(stage); }}
           onBack={() => navigate(Screen.Prompt)}
           recordings={pastRecordings}
           setRecordings={setPastRecordings}

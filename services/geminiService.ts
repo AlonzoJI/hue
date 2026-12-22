@@ -1,4 +1,4 @@
-import { AIFeedback, ProficiencyLevel } from '../types';
+import { AIFeedback, Background, ProficiencyLevel } from '../types';
 import { noteLimitReached, noteScoredRecording } from '../utils/dailyLimit';
 
 const API_URL = '/api/gemini';
@@ -40,8 +40,13 @@ const callApi = async <T>(body: Record<string, unknown>): Promise<T> => {
     return data as T;
 };
 
-export const getChallengeWords = async (prompt: string, targetLanguage: string, proficiency: ProficiencyLevel): Promise<string[]> => {
-    const { words } = await callApi<{ words: string[] }>({ action: 'words', prompt, targetLanguage, proficiency });
+export const getChallengeWords = async (
+    prompt: string,
+    targetLanguage: string,
+    proficiency: ProficiencyLevel,
+    background: Background
+): Promise<string[]> => {
+    const { words } = await callApi<{ words: string[] }>({ action: 'words', prompt, targetLanguage, proficiency, background });
     return words;
 };
 
@@ -51,7 +56,8 @@ export const evaluateSpeech = async (
     proficiency: ProficiencyLevel,
     dailyPrompt: string,
     challengeWords: string[],
-    userName: string
+    userName: string,
+    background: Background
 ): Promise<{ transcription: string; feedback: AIFeedback }> => {
     const audio = await blobToBase64(audioBlob);
     if (audio.length > MAX_AUDIO_CHARS) {
@@ -66,6 +72,7 @@ export const evaluateSpeech = async (
             mimeType,
             targetLanguage,
             proficiency,
+            background,
             prompt: dailyPrompt,
             challengeWords,
             userName,

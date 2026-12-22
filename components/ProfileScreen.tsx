@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ProficiencyLevel, Recording } from '../types';
+import { ProficiencyLevel, Recording, STAGES } from '../types';
 import { C, F, StatusBar, HomeIndicator, NavBar, Label, Card, StatRow } from './IOSFrame';
 import { clearAllRecordingsFromDB } from '../services/db';
 
@@ -88,11 +88,8 @@ const ProfileScreen: React.FC<Props> = ({ proficiency, setProficiency, onBack, r
         <div style={{ marginBottom: 24 }}>
           <Label style={{ marginBottom: 10 }}>My level</Label>
           <div className="seg">
-            {(['Beginner', 'Intermediate', 'Expert'] as ProficiencyLevel[]).map(l => (
-              <button key={l} className={`seg-btn ${proficiency === l ? 'active' : ''}`} onClick={() => {
-                setProficiency(l);
-                localStorage.setItem('hue-proficiency', l);
-              }}>{l}</button>
+            {STAGES.map(l => (
+              <button key={l} className={`seg-btn ${proficiency === l ? 'active' : ''}`} onClick={() => setProficiency(l)}>{l}</button>
             ))}
           </div>
         </div>

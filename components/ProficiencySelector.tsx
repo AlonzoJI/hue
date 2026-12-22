@@ -1,12 +1,12 @@
 import React from 'react';
-import { ProficiencyLevel } from '../types';
+import { ProficiencyLevel, STAGES } from '../types';
 
 interface ProficiencySelectorProps {
   selectedLevel: ProficiencyLevel;
   onLevelChange: (level: ProficiencyLevel) => void;
 }
 
-const LEVELS: ProficiencyLevel[] = ['Beginner', 'Intermediate', 'Expert'];
+const LEVELS = STAGES;
 
 const ProficiencySelector: React.FC<ProficiencySelectorProps> = ({ selectedLevel, onLevelChange }) => {
   return (

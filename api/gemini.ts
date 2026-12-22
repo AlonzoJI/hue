@@ -1,6 +1,7 @@
 import { GoogleGenAI, Type } from '@google/genai';
 import { z } from 'zod';
-import type { AIFeedback } from '../types';
+import { BACKGROUND_GAPS, BACKGROUND_ORIGINS, STAGES, VARIETY_MAX_LENGTH, type AIFeedback } from '../types.js';
+import { describeLearner, VARIETY_PATTERN } from '../utils/learner.js';
 import { DAILY_RECORDING_LIMIT, utcDay } from '../utils/dailyLimit.js';
 
 // Checked against ai.google.dev/gemini-api/docs/models on 2026-12-21: stable, takes audio, supports structured output.
@@ -22,7 +23,12 @@ const GEMINI_AUDIO_TYPE: Record<string, string> = {
   'audio/x-wav': 'audio/wav',
 };
 
-const levelSchema = z.enum(['Beginner', 'Intermediate', 'Expert']);
+const levelSchema = z.enum(STAGES);
+const backgroundSchema = z.object({
+  origin: z.enum(BACKGROUND_ORIGINS),
+  gap: z.enum(BACKGROUND_GAPS),
+  variety: z.string().trim().max(VARIETY_MAX_LENGTH).regex(VARIETY_PATTERN),
+});
 const languageSchema = z.string().trim().min(2).max(40).regex(/^[\p{L} ()'-]+$/u);
 const promptSchema = z.string().trim().min(1).max(300);
 
@@ -31,6 +37,7 @@ const wordsRequestSchema = z.object({
   prompt: promptSchema,
   targetLanguage: languageSchema,
   proficiency: levelSchema,
+  background: backgroundSchema,
 });
 
 const evaluateRequestSchema = z.object({
@@ -39,6 +46,7 @@ const evaluateRequestSchema = z.object({
   mimeType: z.string().refine(type => type in GEMINI_AUDIO_TYPE),
   targetLanguage: languageSchema,
   proficiency: levelSchema,
+  background: backgroundSchema,
   prompt: promptSchema,
   challengeWords: z.array(z.string().trim().min(1).max(40)).max(6),
   userName: z.string().trim().min(1).max(60),
@@ -130,15 +138,21 @@ const readRequest = async (request: Request) => {
 const clampScore = (score: number) => Math.max(0, Math.min(100, Math.round(score)));
 
 const getWords = async (input: WordsRequest): Promise<string[]> => {
-  const systemInstruction = `You are an expert language curriculum designer. Generate exactly 4 challenging but appropriate vocabulary words or short idioms IN ${input.targetLanguage} for a user learning ${input.targetLanguage} at a **${input.proficiency}** level.
+  const systemInstruction = `You choose practice words for Hue, a speaking coach for people relearning a language.
+
+${describeLearner(input.background, input.proficiency, input.targetLanguage)}
+
+Pick exactly 4 words or short everyday phrases IN ${input.targetLanguage} that fit the topic "${input.prompt}".
 
 Rules:
-1. The words MUST be written in ${input.targetLanguage}, not in English.
-2. **Beginner**: Use ONLY high-frequency, daily survival words (A1/A2). NO abstract concepts or rare idioms.
-3. **Intermediate**: Use conversational connectors, B1/B2 nouns/verbs.
-4. **Expert**: Use C1/C2 nuanced vocabulary, formal terms, or native idioms.
-5. The words must be relevant to the topic: "${input.prompt}".
-6. Return ONLY a JSON array of strings.`;
+1. Write every word in ${input.targetLanguage}, never in English.
+2. Prefer words this person probably once knew and may have lost: home, family, food, places and everyday talk, not textbook or exam vocabulary.
+3. Match their stage:
+   - Fragments: common single words and fixed phrases they can drop into an answer.
+   - Understanding: useful verbs and short phrases that help them build a sentence.
+   - Rusty: the specific or less common words that tend to go missing in conversation.
+4. If a regional variety is given, use the words people from there actually say.
+5. Return ONLY a JSON array of strings.`;
 
   const response = await getClient().models.generateContent({
     model: MODEL,
@@ -157,7 +171,7 @@ Rules:
 const feedbackItemSchema = {
   type: Type.OBJECT,
   properties: {
-    score: { type: Type.NUMBER, description: 'Strict score from 1 to 100.' },
+    score: { type: Type.NUMBER, description: 'Score from 1 to 100, judged for this person\'s stage.' },
     feedback: { type: Type.STRING, description: '1-2 short, constructive bullet points.' },
   },
   required: ['score', 'feedback'],
@@ -195,25 +209,24 @@ const feedbackResponseSchema = {
 };
 
 const evaluate = async (input: EvaluateRequest): Promise<{ transcription: string; feedback: AIFeedback }> => {
-  const systemInstruction = `You are 'Hue', a strict but helpful language examiner. You are evaluating ${input.userName}, a ${input.proficiency} level learner of ${input.targetLanguage}.
+  const systemInstruction = `You are Hue, an honest and encouraging coach for people relearning a language. You are scoring a spoken answer from ${input.userName}.
 
-**SCORING RUBRIC (STRICT):**
+${describeLearner(input.background, input.proficiency, input.targetLanguage)}
 
-1. **PROMPT ALIGNMENT (CRITICAL):**
-   - The user MUST answer the prompt: "${input.prompt}".
-   - If the user speaks about something else, the **Clarity** score must be **< 40**. No exceptions.
+Treat ${input.userName} as someone recovering a language, not a beginner learning it for the first time. Judge them against what is realistic for their stage, not against a native speaker.
 
-2. **GRAMMAR & LOGIC:**
-   - Analyze sentence structure rigorously.
-   - If sentences do not make logical sense (word salad), **Grammar** score is < 30.
-   - **Score Guide:**
-     - 90-100: Perfect native-like usage.
-     - 70-89: Understandable but with errors.
-     - < 60: Major errors that impede understanding.
+**Scoring by stage:**
+- Fragments: expect single words, short phrases and switching to English. Give credit for every ${input.targetLanguage} word and phrase they bring back. A few correct phrases on topic can score 70 or more.
+- Understanding: expect short sentences with pauses and some English. Reward getting a whole thought out, even when it is simple.
+- Rusty: expect real conversation. Focus on missing words, long word searches and English filling the gaps.
 
-3. **Challenge Words:** Check if ${input.userName} used: [${input.challengeWords.join(', ')}].
-
-4. **Feedback Style:** Be direct. Address ${input.userName} by name occasionally in the feedback text if it feels natural.`;
+**Rules:**
+1. Stay on topic. The answer should respond to the prompt: "${input.prompt}". If they talk about something unrelated, the Clarity score must be below 40.
+2. Regional, family and informal forms are correct. Do not mark down a word, accent, pronunciation or grammar pattern that is normal in the variety they know or in everyday family speech. Only mark something wrong if a speaker of that variety would also find it wrong.
+3. Switching to English for a missing word is part of relearning. Note it kindly and give the ${input.targetLanguage} word in the feedback, but do not treat it as a grammar error.
+4. Score each category from 1 to 100 for this stage. Keep scores honest: an answer that says almost nothing in ${input.targetLanguage} still scores low.
+5. Challenge words: check whether ${input.userName} used each of [${input.challengeWords.join(', ')}].
+6. Feedback: 1 or 2 short, specific points per category, in English, plain and warm. Mention a word or phrase they recovered when you can. Address ${input.userName} by name only if it feels natural.`;
 
   const response = await getClient().models.generateContent({
     model: MODEL,

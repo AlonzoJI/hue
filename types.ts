@@ -1,5 +1,18 @@
 
-export type ProficiencyLevel = 'Beginner' | 'Intermediate' | 'Expert';
+/** Relearner stages, from least to most recovered. */
+export const STAGES = ['Fragments', 'Understanding', 'Rusty'] as const;
+export type ProficiencyLevel = typeof STAGES[number];
+
+export const BACKGROUND_ORIGINS = ['home', 'abroad', 'school', 'work', 'person'] as const;
+export const BACKGROUND_GAPS = ['under-5', '5-15', 'over-15'] as const;
+export const VARIETY_MAX_LENGTH = 40;
+
+/** Where the person learned the language, how long since they used it, and which regional variety. */
+export interface Background {
+  origin: typeof BACKGROUND_ORIGINS[number];
+  gap: typeof BACKGROUND_GAPS[number];
+  variety: string; // Optional, up to 40 characters, such as "Guatemalan". Empty when not given.
+}
 
 export interface FeedbackItem {
   score: number; // 1-100
@@ -31,6 +44,7 @@ export interface Recording {
   targetLanguage: string;
   challengeWords: string[];
   proficiencyLevel: ProficiencyLevel;
+  background?: Background; // Missing on recordings saved before backgrounds existed.
 }
 
 export enum Screen {
