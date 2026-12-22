@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { BACKGROUND_GAPS, BACKGROUND_ORIGINS, STAGES, VARIETY_MAX_LENGTH, type AIFeedback, type LocalizedTopic } from '../types.js';
 import { describeLearner, VARIETY_PATTERN } from '../utils/learner.js';
 import { findTopic, TOPIC_IDS } from '../prompts.js';
-import { DAILY_RECORDING_LIMIT, utcDay } from '../utils/dailyLimit.js';
+import { DAILY_RECORDING_LIMIT } from '../utils/dailyLimit.js';
+import { SPEAK_DAILY_LIMIT, UsageLimiter, usageSettingsFromEnv, WORDS_DAILY_LIMIT } from '../server/usage.js';
 import { scoreAnswer } from '../utils/scoring.js';
 import { checkGaps, checkKept } from '../utils/recall.js';
 import { toWav } from '../utils/wav.js';
@@ -119,37 +120,8 @@ class PublicError extends Error {
 
 const json = (status: number, body: unknown) => Response.json(body, { status });
 
-// Per-IP counts per UTC day. They live in memory, so they reset on a cold start and each
-// function instance keeps its own. Good enough for now; move them to a shared store later.
-class DailyCounter {
-  private byIp = new Map<string, { day: string; count: number }>();
-  constructor(readonly limit: number) {}
-
-  /** Uses one of today's requests for this IP, or returns null when none are left. */
-  reserve(ip: string) {
-    const today = utcDay();
-    if (this.byIp.size > 10_000) {
-      for (const [key, entry] of this.byIp) if (entry.day !== today) this.byIp.delete(key);
-    }
-    const entry = this.byIp.get(ip);
-    const used = entry?.day === today ? entry.count : 0;
-    if (used >= this.limit) return null;
-    this.byIp.set(ip, { day: today, count: used + 1 });
-    return this.limit - (used + 1);
-  }
-
-  /** Gives one back, for requests that should not count. */
-  release(ip: string) {
-    const entry = this.byIp.get(ip);
-    if (entry?.day === utcDay() && entry.count > 0) entry.count -= 1;
-  }
-}
-
-const WORDS_DAILY_LIMIT = 40;
-const SPEAK_DAILY_LIMIT = 60;
-const scoredRecordings = new DailyCounter(DAILY_RECORDING_LIMIT);
-const wordRequests = new DailyCounter(WORDS_DAILY_LIMIT);
-const speakRequests = new DailyCounter(SPEAK_DAILY_LIMIT);
+// Daily limits per visitor. Counted in the database by a salted IP hash, or in memory when it is down.
+const usage = new UsageLimiter(usageSettingsFromEnv());
 
 const clientIp = (request: Request) =>
   request.headers.get('x-real-ip')
@@ -438,37 +410,38 @@ export default {
 
       if (input.action === 'words') {
         // Every accepted request counts, since each one calls Gemini.
-        if (wordRequests.reserve(ip) === null) {
+        if (await usage.take(ip, 'words') === null) {
           return json(429, { error: `That's all ${WORDS_DAILY_LIMIT} question requests for today. The English question still works.` });
         }
         return json(200, await getLocalizedTopic(input));
       }
 
       if (input.action === 'speak') {
-        if (speakRequests.reserve(ip) === null) {
+        const listen = await usage.take(ip, 'speak');
+        if (listen === null) {
           return json(429, { error: `That's all ${SPEAK_DAILY_LIMIT} listens for today.` });
         }
         try {
           return json(200, await speak(input));
         } catch (error) {
           // A failed read never uses up a listen.
-          speakRequests.release(ip);
+          await listen.giveBack();
           throw error;
         }
       }
 
-      const remaining = scoredRecordings.reserve(ip);
-      if (remaining === null) {
+      const recording = await usage.take(ip, 'score');
+      if (recording === null) {
         return json(429, {
           error: `You've used all ${DAILY_RECORDING_LIMIT} scored recordings for today. More open at midnight UTC.`,
           remaining: 0,
         });
       }
       try {
-        return json(200, { ...(await evaluate(input)), remaining });
+        return json(200, { ...(await evaluate(input)), remaining: recording.remaining });
       } catch (error) {
         // A failed evaluation never uses up a recording.
-        scoredRecordings.release(ip);
+        await recording.giveBack();
         throw error;
       }
     } catch (error) {
