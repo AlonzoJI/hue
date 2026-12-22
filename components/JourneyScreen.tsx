@@ -132,6 +132,7 @@ const LatestSession: React.FC<{ recording: Recording; onOpen: (recording: Record
         <AnswerStrip
           transcript={recording.transcription}
           gaps={recording.feedback.gaps}
+          shape={recording.stripShape}
           lang={languageCode(recording.targetLanguage)}
           size="small"
         />

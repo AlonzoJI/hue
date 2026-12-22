@@ -53,6 +53,7 @@ const HistoryScreen: React.FC<HistoryScreenProps> = ({ recordings, onOpen }) => 
                 <AnswerStrip
                   transcript={rec.transcription}
                   gaps={rec.feedback.gaps}
+                  shape={rec.stripShape}
                   lang={languageCode(rec.targetLanguage)}
                   size="row"
                 />

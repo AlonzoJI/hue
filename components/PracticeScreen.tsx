@@ -66,6 +66,7 @@ const LastSession: React.FC<{ session: Recording; onOpen: (recording: Recording)
         <AnswerStrip
           transcript={session.transcription}
           gaps={session.feedback.gaps}
+          shape={session.stripShape}
           lang={languageCode(session.targetLanguage)}
           size="small"
         />
