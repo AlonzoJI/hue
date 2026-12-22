@@ -2,6 +2,7 @@ import { createHmac, randomBytes } from 'node:crypto';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { DAILY_RECORDING_LIMIT, utcDay } from '../utils/dailyLimit.js';
+import { limitKey } from './limitKey.js';
 
 // Daily limits per visitor, counted per UTC day. The count lives in the database, keyed by a
 // salted hash of the IP, so it survives restarts and is shared by every server instance.
@@ -133,7 +134,8 @@ export class UsageLimiter {
 
   /** Takes one of today's requests for this IP, or returns null when none are left. */
   async take(ip: string, bucket: UsageBucket): Promise<UsageTicket | null> {
-    const keyHash = hashIp(ip, this.salt);
+    // Counted per IPv4 address or IPv6 /64 block, so one person can't use many addresses.
+    const keyHash = hashIp(limitKey(ip), this.salt);
     if (this.database) {
       try {
         const remaining = await this.takeFromDatabase(this.database, keyHash, bucket);
