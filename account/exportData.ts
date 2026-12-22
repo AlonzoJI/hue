@@ -6,7 +6,7 @@ import type { Recording } from '../types';
 // everything saved in the account. It never holds tokens or keys: only the settings named below
 // are read from this browser, and the account part is table rows.
 
-export const DEVICE_SETTING_KEYS = ['hue-username', 'hue-language', 'hue-proficiency', 'hue-background'] as const;
+export const DEVICE_SETTING_KEYS = ['hue-username', 'hue-language', 'hue-proficiency', 'hue-background', 'hue-settings-at'] as const;
 const PAGE_SIZE = 1000;
 
 /** hue-data-2026-12-22.json, by the date where the person is. */

@@ -4,7 +4,7 @@ import { runAccountGone } from './lifecycle';
 // Deleting the account: the server removes the account and every row saved in it, then this
 // browser forgets the account's data and the learner settings, and opens a fresh app.
 
-export const LEARNER_KEYS = ['hue-username', 'hue-language', 'hue-background', 'hue-proficiency'] as const;
+export const LEARNER_KEYS = ['hue-username', 'hue-language', 'hue-background', 'hue-proficiency', 'hue-settings-at'] as const;
 
 export class DeleteAccountError extends Error {}
 

@@ -32,5 +32,5 @@ test('sign-out clears the learner settings kept in this browser', () => {
   const removed: string[] = [];
   clearDeviceSettings({ removeItem: key => { removed.push(key); } });
   assert.deepEqual(removed, [...DEVICE_SETTING_KEYS]);
-  assert.deepEqual(removed, ['hue-username', 'hue-language', 'hue-background', 'hue-proficiency']);
+  assert.deepEqual(removed, ['hue-username', 'hue-language', 'hue-background', 'hue-proficiency', 'hue-settings-at']);
 });

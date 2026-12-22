@@ -14,6 +14,7 @@ test('device settings include only the learner keys, never tokens', () => {
     'hue-language': 'Spanish',
     'hue-proficiency': 'Rusty',
     'hue-background': JSON.stringify({ origin: 'family', gap: 'years', variety: 'Mexican' }),
+    'hue-settings-at': '2026-12-22T10:00:00.000Z',
     'sb-127-auth-token': '{"access_token":"secret-token"}',
     'hue-text-sync:abc': 'on',
   });
