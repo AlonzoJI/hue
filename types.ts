@@ -65,6 +65,17 @@ export interface AIFeedback {
   gaps?: WordGap[]; // Missing on older recordings.
 }
 
+/** What was measured for one session. Saved only on sessions recorded after measuring began. */
+export interface RecordingMetrics {
+  durationSeconds: number; // Measured by the recorder, to a tenth of a second.
+  targetWords: number; // Words in the target language, counted by Gemini.
+  otherWords: number; // Words in any other language, counted by Gemini.
+  targetWordsPerMinute: number | null; // Null when the recording was too short to say.
+  onTopic: boolean;
+  topicId: string;
+  scoringVersion: number; // Which scoring rules produced the scores. See utils/scoring.ts.
+}
+
 export interface Recording {
   id: string;
   prompt: string;
@@ -75,6 +86,7 @@ export interface Recording {
   challengeWords: string[];
   proficiencyLevel: ProficiencyLevel;
   background?: Background; // Missing on recordings saved before backgrounds existed.
+  metrics?: RecordingMetrics; // Missing on recordings saved before measuring began. Never filled in afterwards.
 }
 
 export enum Screen {

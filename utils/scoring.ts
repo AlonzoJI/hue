@@ -1,3 +1,9 @@
+/**
+ * Bump this whenever the scoring rules change, so saved scores can be told apart.
+ * 1: five skills from Gemini, adjusted for the language mix and the topic, overall is their average.
+ */
+export const SCORING_VERSION = 1;
+
 /** Up to 30% of an answer can be in another language before any score is reduced. */
 export const FULL_CREDIT_SHARE = 0.7;
 /** An answer that is off the topic never reaches this overall score. */
@@ -36,3 +42,7 @@ export const scoreAnswer = (
   const overall = Math.round(SKILLS.reduce((sum, skill) => sum + skills[skill], 0) / SKILLS.length);
   return { skills, overall, targetShare: Math.round(share * 100) };
 };
+
+/** Target-language words per minute, or null when the recording is too short for the number to mean much. */
+export const wordsPerMinute = (targetWords: number, durationSeconds: number) =>
+  durationSeconds >= 5 ? Math.round((targetWords / durationSeconds) * 60 * 10) / 10 : null;

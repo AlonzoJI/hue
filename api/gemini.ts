@@ -305,7 +305,14 @@ const feedbackResponseSchema = {
   required: ['transcription', 'feedback', 'languageMix', 'onTopic', 'kept', 'gaps'],
 };
 
-const evaluate = async (input: EvaluateRequest): Promise<{ transcription: string; feedback: AIFeedback }> => {
+/** The counts the scores were built from, returned so the app can save them with the session. */
+export interface EvaluationCounts {
+  targetWords: number;
+  otherWords: number;
+  onTopic: boolean;
+}
+
+const evaluate = async (input: EvaluateRequest): Promise<{ transcription: string; feedback: AIFeedback; counts: EvaluationCounts }> => {
   const topic = topicText(input);
   const systemInstruction = `You are Hue, an honest and encouraging coach for people relearning a language. You are scoring a spoken answer from ${input.userName}.
 
@@ -373,6 +380,11 @@ Treat ${input.userName} as someone recovering a language, not a beginner learnin
       targetShare,
       kept: checkKept(parsed.kept, parsed.transcription),
       gaps: checkGaps(parsed.gaps, parsed.transcription),
+    },
+    counts: {
+      targetWords: Math.max(0, Math.round(parsed.languageMix.targetLanguageWords)),
+      otherWords: Math.max(0, Math.round(parsed.languageMix.otherWords)),
+      onTopic: parsed.onTopic,
     },
   };
 };

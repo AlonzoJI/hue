@@ -1,5 +1,6 @@
 import React, { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { Screen, AIFeedback, Recording, ProficiencyLevel, Background, LocalizedTopic } from './types';
+import { SCORING_VERSION, wordsPerMinute } from './utils/scoring';
 import PromptScreen from './components/PromptScreen';
 import RecordingScreen from './components/RecordingScreen';
 import LoadingScreen from './components/LoadingScreen';
@@ -130,7 +131,7 @@ const App: React.FC = () => {
     }
   };
 
-  const handleRecordingComplete = useCallback(async (audioBlob: Blob) => {
+  const handleRecordingComplete = useCallback(async (audioBlob: Blob, durationSeconds: number) => {
     setScreen(Screen.Loading);
     try {
       const result = await evaluateSpeech(audioBlob, targetLanguage, proficiencyLevel, topic.id, challengeWords.map(w => w.word), userName || 'User', background);
@@ -147,6 +148,18 @@ const App: React.FC = () => {
           challengeWords: challengeWords.map(w => w.word),
           proficiencyLevel,
           background,
+          // Only saved when the server sent its counts. Nothing is guessed.
+          ...(result.counts && {
+            metrics: {
+              durationSeconds,
+              targetWords: result.counts.targetWords,
+              otherWords: result.counts.otherWords,
+              targetWordsPerMinute: wordsPerMinute(result.counts.targetWords, durationSeconds),
+              onTopic: result.counts.onTopic,
+              topicId: topic.id,
+              scoringVersion: SCORING_VERSION,
+            },
+          }),
         };
         await saveRecordingToDB(newRecording);
         setPastRecordings(prev => [newRecording, ...prev]);

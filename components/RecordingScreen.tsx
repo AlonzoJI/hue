@@ -9,7 +9,7 @@ interface Props {
   toggle?: { label: string; onClick: () => void };
   challengeWords: ChallengeWord[];
   wordsLang: string;
-  onRecordingComplete: (blob: Blob) => void;
+  onRecordingComplete: (blob: Blob, durationSeconds: number) => void;
   onCancel: () => void;
 }
 

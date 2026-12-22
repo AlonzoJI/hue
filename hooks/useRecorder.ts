@@ -1,7 +1,8 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 
 type UseRecorderProps = {
-    onRecordingComplete: (blob: Blob) => void;
+    /** Called with the audio and how long the recording ran, in seconds to one decimal. */
+    onRecordingComplete: (blob: Blob, durationSeconds: number) => void;
 };
 
 type Session = {
@@ -9,6 +10,8 @@ type Session = {
     stream: MediaStream;
     context: AudioContext | null;
     frame: number | null;
+    startedAt: number | null;
+    durationSeconds: number | null;
 };
 
 const releaseMicrophone = (stream: MediaStream) => stream.getTracks().forEach(track => track.stop());
@@ -43,6 +46,9 @@ export const useRecorder = ({ onRecordingComplete }: UseRecorderProps) => {
         }
         if (!session) return;
 
+        if (session.startedAt !== null) {
+            session.durationSeconds = Math.round((performance.now() - session.startedAt) / 100) / 10;
+        }
         if (session.frame !== null) cancelAnimationFrame(session.frame);
         if (session.context && session.context.state !== 'closed') session.context.close();
         const { recorder, stream } = session;
@@ -87,7 +93,7 @@ export const useRecorder = ({ onRecordingComplete }: UseRecorderProps) => {
         try {
             const recorder = new MediaRecorder(stream);
             const chunks: Blob[] = [];
-            const session: Session = { recorder, stream, context: null, frame: null };
+            const session: Session = { recorder, stream, context: null, frame: null, startedAt: null, durationSeconds: null };
             sessionRef.current = session;
 
             recorder.ondataavailable = (event) => {
@@ -99,7 +105,7 @@ export const useRecorder = ({ onRecordingComplete }: UseRecorderProps) => {
                 if (chunks.length === 0) return;
                 // Safari records audio/mp4, Chrome and Firefox record webm or ogg.
                 const mimeType = recorder.mimeType || chunks[0].type || 'audio/webm';
-                onCompleteRef.current(new Blob(chunks, { type: mimeType }));
+                onCompleteRef.current(new Blob(chunks, { type: mimeType }), session.durationSeconds ?? 0);
             };
 
             const context = new (window.AudioContext || (window as any).webkitAudioContext)();
@@ -123,6 +129,7 @@ export const useRecorder = ({ onRecordingComplete }: UseRecorderProps) => {
             };
 
             recorder.start();
+            session.startedAt = performance.now();
             setIsRecording(true);
             updateVolume();
         } catch (err) {

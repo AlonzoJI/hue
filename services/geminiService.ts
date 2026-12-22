@@ -1,4 +1,5 @@
 import { AIFeedback, Background, LocalizedTopic, ProficiencyLevel } from '../types';
+import type { EvaluationCounts } from '../api/gemini';
 import { noteLimitReached, noteScoredRecording } from '../utils/dailyLimit';
 
 const API_URL = '/api/gemini';
@@ -73,6 +74,9 @@ export const getLocalizedTopic = async (
     return topic;
 };
 
+const isCounts = (value: any): value is EvaluationCounts =>
+    Number.isFinite(value?.targetWords) && Number.isFinite(value?.otherWords) && typeof value?.onTopic === 'boolean';
+
 export const evaluateSpeech = async (
     audioBlob: Blob,
     targetLanguage: string,
@@ -81,7 +85,7 @@ export const evaluateSpeech = async (
     challengeWords: string[],
     userName: string,
     background: Background
-): Promise<{ transcription: string; feedback: AIFeedback }> => {
+): Promise<{ transcription: string; feedback: AIFeedback; counts: EvaluationCounts | null }> => {
     const audio = await blobToBase64(audioBlob);
     if (audio.length > MAX_AUDIO_CHARS) {
         throw new Error('That recording is too long. Please record a shorter answer.');
@@ -89,7 +93,7 @@ export const evaluateSpeech = async (
     const mimeType = audioBlob.type.split(';')[0].trim() || 'audio/webm';
 
     try {
-        const { remaining, ...result } = await callApi<{ transcription: string; feedback: AIFeedback; remaining?: number }>({
+        const { remaining, counts, ...result } = await callApi<{ transcription: string; feedback: AIFeedback; counts?: EvaluationCounts; remaining?: number }>({
             action: 'evaluate',
             audio,
             mimeType,
@@ -101,7 +105,7 @@ export const evaluateSpeech = async (
             userName,
         });
         noteScoredRecording(remaining);
-        return result;
+        return { ...result, counts: isCounts(counts) ? counts : null };
     } catch (error) {
         if (error instanceof ApiError && error.status === 429) noteLimitReached();
         throw error;
