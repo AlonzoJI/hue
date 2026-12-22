@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --import tsx --test utils/strip.test.ts"
   },
   "dependencies": {
     "@fontsource/geist": "^5.3.1",
@@ -23,6 +24,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "tsx": "^4.23.16",
     "typescript": "~5.8.2",
     "vite": "^6.2.0"
   }

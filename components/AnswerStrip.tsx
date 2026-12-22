@@ -1,0 +1,80 @@
+import React, { useMemo } from 'react';
+import type { WordGap } from '../types';
+import { buildStrip } from '../utils/strip';
+import { color } from '../ui/theme';
+
+/**
+ * Sizes from the design.
+ * - small: the last session on the practice screen (bars 20px high).
+ * - row: one line in History, cut off at the edge instead of wrapping (22px).
+ * - large: the review (34px).
+ */
+const SIZES = {
+  small: { height: 20, perUnit: 4, base: 3, rowGap: 4, columnGap: 3, wrap: true },
+  row: { height: 22, perUnit: 4, base: 3, rowGap: 0, columnGap: 3, wrap: false },
+  large: { height: 34, perUnit: 7, base: 4, rowGap: 6, columnGap: 4, wrap: true },
+} as const;
+
+/** Very long words stop growing, so one word can't fill a whole line. */
+const MAX_UNITS = 16;
+
+interface Props {
+  transcript: string;
+  gaps?: readonly WordGap[];
+  /** Language code of the answer, such as "es" or "ja". Decides how words are split. */
+  lang: string;
+  size?: keyof typeof SIZES;
+  /**
+   * Read out to screen readers. Leave it out when the words around the strip already say the
+   * same thing; the strip is then hidden from screen readers.
+   */
+  label?: string;
+}
+
+/** The answer as a strip: each bar is a word, as wide as the word is long. Lost words are marigold. */
+const AnswerStrip: React.FC<Props> = ({ transcript, gaps, lang, size = 'small', label }) => {
+  const words = useMemo(() => buildStrip(transcript, gaps, lang), [transcript, gaps, lang]);
+  const s = SIZES[size];
+
+  return (
+    <div
+      {...(label ? { role: 'img', 'aria-label': label } : { 'aria-hidden': true })}
+      style={{
+        display: 'flex',
+        flexWrap: s.wrap ? 'wrap' : 'nowrap',
+        overflow: s.wrap ? undefined : 'hidden',
+        gap: `${s.rowGap}px ${s.columnGap}px`,
+        minWidth: 0,
+      }}
+    >
+      {words.map((word, i) => (
+        <span
+          key={i}
+          style={{
+            display: 'block',
+            flex: 'none',
+            height: s.height,
+            width: Math.min(word.units, MAX_UNITS) * s.perUnit + s.base,
+            background: word.lost ? color.marigold : color.ink,
+          }}
+        />
+      ))}
+    </div>
+  );
+};
+
+/** A plain sentence for screen readers that describes a strip. */
+export const stripLabel = (wordCount: number, lostCount: number) => {
+  const words = `${wordCount} ${wordCount === 1 ? 'word' : 'words'}`;
+  if (lostCount === 0) return `Your answer as a strip of ${words}. Each bar is a word.`;
+  const lost = lostCount === 1 ? 'the yellow one got away' : `the ${lostCount} yellow ones got away`;
+  return `Your answer as a strip of ${words}. Each bar is a word, and ${lost}.`;
+};
+
+export default AnswerStrip;
+
+/** The screen-reader sentence for a transcript's strip. */
+export const stripLabelFor = (transcript: string, gaps: readonly WordGap[] | undefined, lang: string) => {
+  const words = buildStrip(transcript, gaps, lang);
+  return stripLabel(words.length, words.filter(word => word.lost).length);
+};
