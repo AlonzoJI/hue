@@ -2,7 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { Chart as ChartJS, CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip } from 'chart.js';
 import { Line } from 'react-chartjs-2';
 import { Recording } from '../types';
-import { C, F, StatusBar, HomeIndicator, NavBar, Label, Card } from './IOSFrame';
+import { C, F, NavBar, Label, Card } from './IOSFrame';
 import FeedbackScreen from './FeedbackScreen';
 
 ChartJS.register(CategoryScale, LinearScale, PointElement, LineElement, Filler, Tooltip);
@@ -45,8 +45,7 @@ const DashboardScreen: React.FC<Props> = ({ recordings, onBack }) => {
   );
 
   return (
-    <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: C.bg }}>
-      <StatusBar />
+    <div className="fade-in" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: C.bg }}>
       <NavBar title="My Progress" onBack={onBack} backLabel="Back" />
 
       <div className="screen-scroll" style={{ flex: 1, padding: '8px 24px 32px' }}>
@@ -95,7 +94,6 @@ const DashboardScreen: React.FC<Props> = ({ recordings, onBack }) => {
           </div>
         )}
       </div>
-      <HomeIndicator />
     </div>
   );
 };

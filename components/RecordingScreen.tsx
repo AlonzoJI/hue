@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { C, F, StatusBar, HomeIndicator, NavBar, Label, Chip, Card } from './IOSFrame';
+import { C, F, NavBar, Label, Chip, Card } from './IOSFrame';
 import { useRecorder } from '../hooks/useRecorder';
 
 interface Props {
@@ -31,8 +31,7 @@ const RecordingScreen: React.FC<Props> = ({ prompt, challengeWords, onRecordingC
   const handleCancel = () => { cancelRecording(); onCancel(); };
 
   return (
-    <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: C.bg }}>
-      <StatusBar />
+    <div className="fade-in" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: C.bg }}>
       <NavBar title="Recording" onBack={handleCancel} backLabel="Back" />
 
       <div className="screen-scroll" style={{ flex: 1, padding: '16px 24px 24px', display: 'flex', flexDirection: 'column' }}>
@@ -103,7 +102,6 @@ const RecordingScreen: React.FC<Props> = ({ prompt, challengeWords, onRecordingC
           <p style={{ fontSize: 13, color: C.textMuted }}>Tap to stop recording</p>
         </div>
       </div>
-      <HomeIndicator />
     </div>
   );
 };

@@ -4,7 +4,7 @@ import { C, F } from './IOSFrame';
 const LoadingScreen: React.FC = () => (
   <div style={{
     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-    height: '100%', background: '#080810', gap: 0,
+    flex: 1, background: '#080810', gap: 0,
   }}>
     {/* Ambient orb */}
     <div style={{ position: 'absolute', inset: 0, overflow: 'hidden', pointerEvents: 'none' }}>

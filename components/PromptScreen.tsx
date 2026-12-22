@@ -1,6 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { Screen, ProficiencyLevel, Recording } from '../types';
-import { C, F, StatusBar, HomeIndicator, NavBar, Label, Chip, Card, BtnPrimary, BtnSecondary } from './IOSFrame';
+import { C, F, NavBar, Label, Chip, Card, BtnPrimary, BtnSecondary } from './IOSFrame';
 import { LANGUAGES } from './LanguageSelector';
 
 interface Props {
@@ -54,8 +54,7 @@ const PromptScreen: React.FC<Props> = ({
   }, [recordings]);
 
   return (
-    <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: C.bg }}>
-      <StatusBar />
+    <div className="fade-in" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: C.bg }}>
       {/* Top bar */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '12px 24px 8px' }}>
         <span style={{ fontFamily: F.mono, fontSize: 15, fontWeight: 700, letterSpacing: 1, color: C.text }}>HUE</span>
@@ -203,7 +202,6 @@ const PromptScreen: React.FC<Props> = ({
             : `You've used today's ${dailyLimit} recordings. More open at ${nextResetAt.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}.`}
         </p>
       </div>
-      <HomeIndicator />
     </div>
   );
 };

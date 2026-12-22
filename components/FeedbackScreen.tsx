@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { AIFeedback } from '../types';
-import { C, F, StatusBar, HomeIndicator, NavBar, Label, Card, BtnPrimary, BtnSecondary, StatRow } from './IOSFrame';
+import { C, F, NavBar, Label, Card, BtnPrimary, BtnSecondary, StatRow } from './IOSFrame';
 
 interface Props {
   feedback: AIFeedback;
@@ -47,8 +47,7 @@ const FeedbackScreen: React.FC<Props> = ({ feedback, transcription, onContinue, 
   if (tips.length === 0) tips.push({ title: 'Great work!', body: 'Your speech was fluent and accurate. Keep challenging yourself with harder topics.' });
 
   return (
-    <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: C.bg }}>
-      <StatusBar />
+    <div className="fade-in" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: C.bg }}>
       <NavBar title="Session Review" onBack={onRetry} backLabel="Home" />
 
       <div className="screen-scroll" style={{ flex: 1, padding: '8px 24px 32px' }}>
@@ -160,7 +159,6 @@ const FeedbackScreen: React.FC<Props> = ({ feedback, transcription, onContinue, 
           <BtnSecondary onClick={onRetry}>Practice again</BtnSecondary>
         </div>
       </div>
-      <HomeIndicator />
     </div>
   );
 };

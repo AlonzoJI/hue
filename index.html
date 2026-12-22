@@ -10,8 +10,11 @@
       html, body { height: 100%; font-family: 'Space Grotesk', sans-serif; }
       body { background: #ECECEC; display: flex; align-items: center; justify-content: center; min-height: 100vh; }
 
+      /* The app column fills the page up to 480px; without this #root shrinks to its content */
+      #root { width: 100%; }
+
       /* Scrollbar */
-      .screen-scroll { overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
+      .screen-scroll { min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
       .screen-scroll::-webkit-scrollbar { display: none; }
 
       /* Screen fade */

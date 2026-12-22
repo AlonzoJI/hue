@@ -10,7 +10,6 @@ import ProfileScreen from './components/ProfileScreen';
 import OnboardingScreen from './components/OnboardingScreen';
 import { evaluateSpeech, getChallengeWords } from './services/geminiService';
 import { initDB, saveRecordingToDB, getRecordingsFromDB, clearAllRecordingsFromDB } from './services/db';
-import { IOSDevice } from './components/IOSFrame';
 import { loadBackground, loadStage, normalizeStage, saveStage } from './utils/learner';
 import { DAILY_RECORDING_LIMIT, getRecordingsLeftToday, nextUtcMidnight, utcDay } from './utils/dailyLimit';
 import { topicForDay } from './prompts';
@@ -171,10 +170,10 @@ const App: React.FC = () => {
   };
 
   return (
-    <div style={{ minHeight: '100vh', background: '#ECECEC', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 20 }}>
-      <IOSDevice width={390} height={844}>
+    <div style={{ height: '100dvh', background: '#f5f5f5', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ width: '100%', maxWidth: 480, height: '100dvh', display: 'flex', flexDirection: 'column', background: '#fff', boxShadow: '0 0 0 1px #e5e7eb', overflow: 'hidden', position: 'relative' }}>
         {renderScreen()}
-      </IOSDevice>
+      </div>
     </div>
   );
 };

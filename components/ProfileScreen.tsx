@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { ProficiencyLevel, Recording, STAGES } from '../types';
-import { C, F, StatusBar, HomeIndicator, NavBar, Label, Card, StatRow } from './IOSFrame';
+import { C, F, NavBar, Label, Card, StatRow } from './IOSFrame';
 import { clearAllRecordingsFromDB } from '../services/db';
 
 interface Props {
@@ -64,8 +64,7 @@ const ProfileScreen: React.FC<Props> = ({ proficiency, setProficiency, onBack, r
   };
 
   return (
-    <div className="fade-in" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: C.bg }}>
-      <StatusBar />
+    <div className="fade-in" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: C.bg }}>
       <NavBar title="My Profile" onBack={onBack} backLabel="Back" />
 
       <div className="screen-scroll" style={{ flex: 1, padding: '8px 24px 32px' }}>
@@ -166,7 +165,6 @@ const ProfileScreen: React.FC<Props> = ({ proficiency, setProficiency, onBack, r
           </Card>
         </div>
       </div>
-      <HomeIndicator />
     </div>
   );
 };

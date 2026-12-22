@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { C, F, StatusBar, HomeIndicator, BtnPrimary, Label, Card } from './IOSFrame';
+import { C, F, BtnPrimary, Label, Card } from './IOSFrame';
 import { LANGUAGES } from './LanguageSelector';
 import { ProficiencyLevel, STAGES } from '../types';
 import { DEFAULT_STAGE, STAGE_DESCRIPTIONS, saveStage } from '../utils/learner';
@@ -110,7 +110,7 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
   if (showSplash) return <Splash onDone={() => setShowSplash(false)} />;
 
   if (showDone) return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', background: C.bg }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: C.bg }}>
       <div style={{ position: 'relative', width: 110, height: 110 }}>
         <svg width="110" height="110" viewBox="0 0 110 110">
           <circle cx="55" cy="55" r="35" fill="none" stroke={C.divider} strokeWidth="5" />
@@ -142,8 +142,7 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
   );
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', height: '100%', background: C.bg }}>
-      <StatusBar />
+    <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', background: C.bg }}>
 
       {/* Progress row */}
       <div style={{ display: 'flex', alignItems: 'center', padding: '8px 20px 0', gap: 12, height: 44 }}>
@@ -254,7 +253,6 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
           </BtnPrimary>
         </div>
       </div>
-      <HomeIndicator />
     </div>
   );
 };

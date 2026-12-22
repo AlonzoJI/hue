@@ -1,6 +1,6 @@
 import React from 'react';
 import { AIFeedback } from '../types';
-import { C, F, StatusBar, HomeIndicator, BtnPrimary, Label, Card } from './IOSFrame';
+import { C, F, BtnPrimary, Label, Card } from './IOSFrame';
 
 interface Props { feedback: AIFeedback; onContinue: () => void; }
 
@@ -10,7 +10,7 @@ const CompletionScreen: React.FC<Props> = ({ feedback, onContinue }) => {
   const totalXp = baseXp + bonusXp;
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', background: C.bg }}>
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: C.bg }}>
       {/* Completion ring + check */}
       <div style={{ position: 'relative', width: 110, height: 110 }}>
         <svg width="110" height="110" viewBox="0 0 110 110">
