@@ -4,14 +4,16 @@ import assert from 'node:assert/strict';
 import { randomInt } from 'node:crypto';
 import { adminClient, localUrl } from './helpers/localSupabase';
 import { hashIp, readSalt, UsageLimiter, usageSettingsFromEnv } from '../server/usage';
+import { limitKey } from '../server/limitKey';
 
 // A documentation-range IP that no other test uses, so counts start at zero.
-const ip = `198.51.100.${randomInt(1, 254)}-${Date.now()}`;
+// A random address in the 198.18.0.0/15 benchmarking range, so runs don't share a count.
+const ip = `198.${randomInt(18, 20)}.${randomInt(0, 256)}.${randomInt(1, 255)}`;
 const settings = () => {
   localUrl();
   return usageSettingsFromEnv();
 };
-const keyHash = () => hashIp(ip, readSalt(process.env.IP_HASH_SALT)!);
+const keyHash = () => hashIp(limitKey(ip), readSalt(process.env.IP_HASH_SALT)!);
 
 after(async () => {
   await adminClient().from('usage_counters').delete().eq('key_hash', keyHash());
