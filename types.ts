@@ -87,6 +87,17 @@ export interface Recording {
   proficiencyLevel: ProficiencyLevel;
   background?: Background; // Missing on recordings saved before backgrounds existed.
   metrics?: RecordingMetrics; // Missing on recordings saved before measuring began. Never filled in afterwards.
+  /**
+   * The answer strip as shapes only. Set on sessions that came from the cloud, which arrive without
+   * their transcript, so the strip can still be drawn. Missing on sessions recorded on this device.
+   */
+  stripShape?: StripShape;
+}
+
+/** Each word's length in character widths and whether it got away. No letters. */
+export interface StripShape {
+  lengths: number[];
+  lost: boolean[];
 }
 
 /** The question as it is shown right now: in the target language, or in English. */
