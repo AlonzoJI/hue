@@ -13,6 +13,8 @@ import ProfileScreen from './components/ProfileScreen';
 import OnboardingScreen from './components/OnboardingScreen';
 import { evaluateSpeech, getLocalizedTopic } from './services/geminiService';
 import { useAccount } from './account/AccountContext';
+import { readLocalSettings, syncLearnerSettings, touchLocalSettings, writeCloudSettings, type LearnerSettings } from './account/learnerSettings';
+import { supabase } from './lib/supabase';
 import { useSessions } from './store/useSessions';
 import SyncNotices from './sync/SyncNotices';
 import { loadBackground, loadStage, normalizeBackground, saveBackground, saveStage } from './utils/learner';
@@ -72,6 +74,32 @@ const App: React.FC = () => {
     setUserName(localStorage.getItem('hue-username'));
   }, []);
 
+  // Language, stage and background follow the account. Signing in, or opening Hue signed in,
+  // brings this browser and the account into line; the newer copy wins.
+  const [knownSettings, setKnownSettings] = useState<LearnerSettings | null>(() => readLocalSettings());
+  const signedInId = account.status === 'signed-in' ? account.userId : null;
+  useEffect(() => {
+    if (!signedInId || !supabase) return;
+    let active = true;
+    void syncLearnerSettings(supabase, signedInId).then(settings => {
+      if (!active || !settings) return;
+      setTargetLanguage(settings.language);
+      setProficiencyLevel(settings.stage);
+      setBackground(settings.background);
+      setKnownSettings(settings);
+    });
+    return () => { active = false; };
+  }, [signedInId]);
+
+  /** Marks this browser's settings as the newest and, when signed in, sends them to the account. */
+  const settingsChanged = () => {
+    touchLocalSettings();
+    const settings = readLocalSettings();
+    setKnownSettings(settings);
+    // A failed send is tried again the next time Hue opens, because this copy stays newer.
+    if (settings && signedInId && supabase) void writeCloudSettings(supabase, signedInId, settings).catch(() => undefined);
+  };
+
   // A new topic, stage or language starts in the target language, except at Fragments, which starts in English.
   useEffect(() => {
     setLocalized(null);
@@ -120,6 +148,7 @@ const App: React.FC = () => {
     setTargetLanguage(language);
     setProficiencyLevel(stage);
     setBackground(story);
+    settingsChanged();
     go({ name: 'practice' });
   };
 
@@ -133,17 +162,20 @@ const App: React.FC = () => {
       saveBackground(updated);
       setBackground(updated);
     }
+    settingsChanged();
   };
 
   const handleVarietyChange = (variety: string) => {
     const updated = normalizeBackground({ ...background, variety });
     saveBackground(updated);
     setBackground(updated);
+    settingsChanged();
   };
 
   const handleStageChange = (stage: ProficiencyLevel) => {
     saveStage(stage);
     setProficiencyLevel(stage);
+    settingsChanged();
   };
 
   const handleClearHistory = clearSessions;
@@ -240,7 +272,12 @@ const App: React.FC = () => {
       ? <main style={{ padding: 32, maxWidth: 520 }}><p className="t-large">Hue is open in another tab. Close that tab and this one will open.</p></main>
       : null;
   }
-  if (!userName) return <OnboardingScreen onComplete={handleOnboardingComplete} />;
+  if (!userName) return (
+    <OnboardingScreen
+      onComplete={handleOnboardingComplete}
+      known={account.status === 'signed-in' ? knownSettings : null}
+    />
+  );
 
   if (flow.kind === 'recording') {
     return <RecordingScreen

@@ -121,8 +121,9 @@ const SignedIn: React.FC<{ email: string | null }> = ({ email }) => {
   );
 };
 
-const AccountSection: React.FC = () => {
-  const { account, signInWithGoogle } = useAccount();
+/** Google and the email link. Used in Profile and on the first welcome step. */
+export const SignInChoices: React.FC = () => {
+  const { signInWithGoogle } = useAccount();
   const [leaving, setLeaving] = useState(false);
 
   // Coming back to this page with the back button after leaving for Google.
@@ -132,13 +133,25 @@ const AccountSection: React.FC = () => {
     return () => window.removeEventListener('pageshow', onShow);
   }, []);
 
-  if (account.status === 'unavailable' || account.status === 'loading') return null;
-
   const continueWithGoogle = async () => {
     setLeaving(true);
     // When it could not start, the notice says why.
     if (!(await signInWithGoogle())) setLeaving(false);
   };
+
+  return (
+    <>
+      <div className="account-actions">
+        <Pill size="md" disabled={leaving} onClick={() => void continueWithGoogle()}>Continue with Google</Pill>
+      </div>
+      <EmailLinkForm />
+    </>
+  );
+};
+
+const AccountSection: React.FC = () => {
+  const { account } = useAccount();
+  if (account.status === 'unavailable' || account.status === 'loading') return null;
 
   return (
     <section aria-labelledby="profile-account" className="account">
@@ -147,10 +160,7 @@ const AccountSection: React.FC = () => {
       {account.status === 'signed-in' ? <SignedIn email={account.email} /> : (
         <>
           <Note>Keep your sessions when you switch browsers or devices.</Note>
-          <div className="account-actions">
-            <Pill size="md" disabled={leaving} onClick={() => void continueWithGoogle()}>Continue with Google</Pill>
-          </div>
-          <EmailLinkForm />
+          <SignInChoices />
         </>
       )}
     </section>

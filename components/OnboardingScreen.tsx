@@ -1,12 +1,19 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Background, BACKGROUND_GAPS, BACKGROUND_ORIGINS, ProficiencyLevel, STAGES, VARIETY_MAX_LENGTH } from '../types';
 import { DEFAULT_STAGE, GAP_LABELS, ORIGIN_LABELS, STAGE_DESCRIPTIONS, VARIETY_PATTERN, normalizeBackground } from '../utils/learner';
 import { LANGUAGES } from '../utils/languages';
-import { ChoiceList, Heading, Pill, PillChoices, TextButton, TextField } from '../ui/parts';
+import { ChoiceList, Heading, Note, Pill, PillChoices, TextButton, TextField } from '../ui/parts';
+import { useAccount } from '../account/AccountContext';
+import AccountNoticeView from '../account/AccountNoticeView';
+import { SignInChoices } from './profile/AccountSection';
 
-interface Props { onComplete: (name: string, language: string, stage: ProficiencyLevel, background: Background) => void; }
+/** Settings this device already has, from the account. Then only the name is asked. */
+export interface KnownSettings { language: string; stage: ProficiencyLevel; background: Background }
 
-const TOTAL = 4;
+interface Props {
+  onComplete: (name: string, language: string, stage: ProficiencyLevel, background: Background) => void;
+  known?: KnownSettings | null;
+}
 
 const STEPS: [string, string][] = [
   ['What should we call you?', 'Your first name is fine.'],
@@ -15,7 +22,10 @@ const STEPS: [string, string][] = [
   ['Where are you with it now?', 'You can change this later in your profile.'],
 ];
 
-const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
+const OnboardingScreen: React.FC<Props> = ({ onComplete, known }) => {
+  const { account } = useAccount();
+  const [signingIn, setSigningIn] = useState(false);
+  const TOTAL = known ? 1 : 4;
   const [step, setStep] = useState(0);
   const [name, setName] = useState('');
   const [lang, setLang] = useState<string>('Spanish');
@@ -24,6 +34,10 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
   const [gap, setGap] = useState<Background['gap'] | null>(null);
   const [level, setLevel] = useState<ProficiencyLevel>(DEFAULT_STAGE);
   const [done, setDone] = useState(false);
+
+  // Settings that arrive from the account mid-way leave only the name to ask.
+  const hasKnown = !!known;
+  useEffect(() => { if (hasKnown) setStep(0); }, [hasKnown]);
 
   const varietyIsValid = VARIETY_PATTERN.test(variety.trim());
   const canContinue = [name.trim().length > 0, !!lang && varietyIsValid, !!origin && !!gap, !!level][step];
@@ -34,8 +48,12 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
       setStep(s => s + 1);
       return;
     }
-    const background = normalizeBackground({ origin, gap, variety });
     setDone(true);
+    if (known) {
+      setTimeout(() => onComplete(name.trim(), known.language, known.stage, known.background), 1800);
+      return;
+    }
+    const background = normalizeBackground({ origin, gap, variety });
     setTimeout(() => onComplete(name.trim(), lang, level, background), 1800);
   };
 
@@ -43,10 +61,29 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
     <main className="bare">
       <div className="bare-page" style={{ justifyContent: 'center' }}>
         <Heading
-          main={`Welcome back to ${lang}, ${name.trim().split(' ')[0]}.`}
+          main={`Welcome back to ${known?.language ?? lang}, ${name.trim().split(' ')[0]}.`}
           detail="Your first topic is ready."
           className="fade-in"
         />
+      </div>
+    </main>
+  );
+
+  // A returning person signs in first, and the account brings back everything but the name.
+  if (signingIn && account.status !== 'signed-in') return (
+    <main className="bare">
+      <div className="bare-page">
+        <div style={{ display: 'flex', alignItems: 'center', minHeight: 44 }}>
+          <span className="logo">hue</span>
+        </div>
+        <Heading main="Welcome back." detail="Sign in and Hue brings back your language and stage." className="fade-in" />
+        <div className="account" style={{ maxWidth: 720 }}>
+          <AccountNoticeView />
+          <SignInChoices />
+        </div>
+        <div style={{ marginTop: 'auto' }}>
+          <TextButton onClick={() => setSigningIn(false)}>Back</TextButton>
+        </div>
       </div>
     </main>
   );
@@ -60,7 +97,7 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
       >
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16, minHeight: 44 }}>
           <span className="logo">hue</span>
-          <span className="muted">Step {step + 1} of {TOTAL}</span>
+          {TOTAL > 1 && <span className="muted">Step {step + 1} of {TOTAL}</span>}
         </div>
 
         <Heading id="onboarding-heading" main={STEPS[step][0]} detail={STEPS[step][1]} key={step} className="fade-in" />
@@ -75,6 +112,14 @@ const OnboardingScreen: React.FC<Props> = ({ onComplete }) => {
               onChange={e => setName(e.target.value)}
               autoFocus
             />
+          )}
+
+          {step === 0 && known && (
+            <Note>You're signed in. Your language, stage and background came back from your account.</Note>
+          )}
+
+          {step === 0 && !known && account.status === 'signed-out' && (
+            <TextButton style={{ alignSelf: 'flex-start' }} onClick={() => setSigningIn(true)}>Already use Hue? Sign in</TextButton>
           )}
 
           {step === 1 && (
