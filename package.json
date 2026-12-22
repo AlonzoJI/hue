@@ -17,7 +17,8 @@
     "db:start": "supabase start",
     "db:stop": "supabase stop",
     "db:reset": "supabase db reset",
-    "env:local": "node scripts/local-env.mjs"
+    "env:local": "node scripts/local-env.mjs",
+    "check:build": "node scripts/check-build.mjs"
   },
   "dependencies": {
     "@fontsource/geist": "^5.3.1",
