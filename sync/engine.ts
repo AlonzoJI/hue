@@ -123,7 +123,17 @@ export const pull = async (store: OwnerStore, cloud: Cloud) => {
 
 /** Clears everything for this owner on the device, and marks the clear as owed to the cloud. */
 export const clearLocally = async (store: OwnerStore, now = new Date().toISOString()) => {
-  await store.meta.put([{ key: CLEAR_PENDING, value: now }]);
+  // The cutoff covers everything this device holds, even if its clock is behind a session's time.
+  const [sessions, words, recalls] = await Promise.all([store.sessions.all(), store.words.all(), store.recalls.all()]);
+  const times = [
+    now,
+    ...sessions.filter(canSync).map(rec => new Date(rec.id).toISOString()),
+    ...words.map(word => word.updatedAt),
+    ...recalls.map(recall => recall.at),
+  ];
+  const cutoff = times.reduce((latest, time) => (time > latest ? time : latest));
+  const pending = await clearPendingSince(store);
+  await store.meta.put([{ key: CLEAR_PENDING, value: pending && pending > cutoff ? pending : cutoff }]);
   await Promise.all([store.sessions.clear(), store.states.clear(), store.words.clear(), store.recalls.clear()]);
 };
 

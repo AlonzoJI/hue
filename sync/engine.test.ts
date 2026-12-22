@@ -165,6 +165,18 @@ describe('merge', () => {
 });
 
 describe('clear', () => {
+  it('also removes sessions dated after this device\'s clock', async () => {
+    const fake = fakeCloud();
+    const store = memoryStore();
+    const later = '2031-01-01T00:00:00.000Z';
+    await saveLocally(store, [sampleRecording(later)], later);
+    await syncOnce(store, fake.cloud, USER, false);
+    await clearLocally(store, A);
+    await syncOnce(store, fake.cloud, USER, false);
+    assert.equal(fake.sessions.size, 0);
+    assert.deepEqual(await sessionIds(store), []);
+  });
+
   it('deletes the cloud copy too, and waits for it before pulling again', async () => {
     const fake = fakeCloud();
     const store = memoryStore();
