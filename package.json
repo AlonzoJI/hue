@@ -3,15 +3,26 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --import tsx --test utils/strip.test.ts components/recording/level.test.ts components/review/reviewCopy.test.ts utils/wav.test.ts"
+    "typecheck": "tsc --noEmit",
+    "test": "node --import tsx --test utils/strip.test.ts components/recording/level.test.ts components/review/reviewCopy.test.ts utils/wav.test.ts",
+    "test:integration": "node --env-file=.env.development.local --import tsx --test tests/*.integration.test.ts",
+    "test:db": "supabase test db",
+    "db:start": "supabase start",
+    "db:stop": "supabase stop",
+    "db:reset": "supabase db reset",
+    "env:local": "node scripts/local-env.mjs"
   },
   "dependencies": {
     "@fontsource/geist": "^5.3.1",
     "@google/genai": "^1.11.0",
+    "@supabase/supabase-js": "^2.121.0",
     "chart.js": "^4.4.3",
     "idb": "^7.1.1",
     "react": "^19.1.0",
@@ -24,6 +35,7 @@
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "supabase": "^3.7.0",
     "tsx": "^4.23.16",
     "typescript": "~5.8.2",
     "vite": "^6.2.0"
