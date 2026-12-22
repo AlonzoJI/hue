@@ -41,12 +41,12 @@ const callApi = async <T>(body: Record<string, unknown>): Promise<T> => {
 };
 
 export const getChallengeWords = async (
-    prompt: string,
+    topicId: string,
     targetLanguage: string,
     proficiency: ProficiencyLevel,
     background: Background
 ): Promise<string[]> => {
-    const { words } = await callApi<{ words: string[] }>({ action: 'words', prompt, targetLanguage, proficiency, background });
+    const { words } = await callApi<{ words: string[] }>({ action: 'words', topicId, targetLanguage, proficiency, background });
     return words;
 };
 
@@ -54,7 +54,7 @@ export const evaluateSpeech = async (
     audioBlob: Blob,
     targetLanguage: string,
     proficiency: ProficiencyLevel,
-    dailyPrompt: string,
+    topicId: string,
     challengeWords: string[],
     userName: string,
     background: Background
@@ -73,7 +73,7 @@ export const evaluateSpeech = async (
             targetLanguage,
             proficiency,
             background,
-            prompt: dailyPrompt,
+            topicId,
             challengeWords,
             userName,
         });

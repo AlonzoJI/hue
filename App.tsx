@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from 'react';
+import React, { useState, useCallback, useEffect, useMemo } from 'react';
 import { Screen, AIFeedback, Recording, ProficiencyLevel, Background } from './types';
 import PromptScreen from './components/PromptScreen';
 import RecordingScreen from './components/RecordingScreen';
@@ -12,21 +12,11 @@ import { evaluateSpeech, getChallengeWords } from './services/geminiService';
 import { initDB, saveRecordingToDB, getRecordingsFromDB, clearAllRecordingsFromDB } from './services/db';
 import { IOSDevice } from './components/IOSFrame';
 import { loadBackground, loadStage, normalizeStage, saveStage } from './utils/learner';
-import { DAILY_RECORDING_LIMIT, getRecordingsLeftToday, nextUtcMidnight } from './utils/dailyLimit';
-
-const PROMPTS = [
-  "Describe your perfect weekend getaway.",
-  "What is your favorite food and why? Describe how to make it.",
-  "Talk about a movie you recently watched and whether you would recommend it.",
-  "Describe your dream vacation.",
-  "What are your career goals for the next five years?",
-  "If you could have dinner with anyone, living or dead, who would it be and why?",
-  "Describe a challenge you overcame and what you learned from it."
-];
+import { DAILY_RECORDING_LIMIT, getRecordingsLeftToday, nextUtcMidnight, utcDay } from './utils/dailyLimit';
+import { topicForDay } from './prompts';
 
 const App: React.FC = () => {
   const [screen, setScreen] = useState<Screen>(Screen.Loading);
-  const [currentPrompt] = useState<string>(PROMPTS[Math.floor(Math.random() * PROMPTS.length)]);
   const [feedback, setFeedback] = useState<AIFeedback | null>(null);
   const [transcription, setTranscription] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
@@ -36,6 +26,11 @@ const App: React.FC = () => {
   const [proficiencyLevel, setProficiencyLevel] = useState<ProficiencyLevel>(loadStage);
   // Saved with defaults until the background screens exist.
   const [background] = useState<Background>(loadBackground);
+  // Everyone gets the same topic each UTC day, written for their stage.
+  const today = utcDay();
+  const topic = useMemo(() => topicForDay(today), [today]);
+  const currentPrompt = topic.stages[proficiencyLevel].prompt;
+  const followUps = topic.stages[proficiencyLevel].followUps;
   const [targetLanguage, setTargetLanguage] = useState<string>(() =>
     localStorage.getItem('hue-language') || 'Spanish'
   );
@@ -64,14 +59,14 @@ const App: React.FC = () => {
     setIsLoadingWords(true);
     // Leave any scoring error in place: this runs every time the practice screen opens.
     try {
-      const words = await getChallengeWords(currentPrompt, targetLanguage, proficiencyLevel, background);
+      const words = await getChallengeWords(topic.id, targetLanguage, proficiencyLevel, background);
       setChallengeWords(words);
     } catch {
       setChallengeWords([]);
     } finally {
       setIsLoadingWords(false);
     }
-  }, [currentPrompt, targetLanguage, proficiencyLevel, background]);
+  }, [topic.id, targetLanguage, proficiencyLevel, background]);
 
   useEffect(() => {
     if (userName && screen === Screen.Prompt) fetchWords();
@@ -89,7 +84,7 @@ const App: React.FC = () => {
   const handleRecordingComplete = useCallback(async (audioBlob: Blob) => {
     setScreen(Screen.Loading);
     try {
-      const result = await evaluateSpeech(audioBlob, targetLanguage, proficiencyLevel, currentPrompt, challengeWords, userName || 'User', background);
+      const result = await evaluateSpeech(audioBlob, targetLanguage, proficiencyLevel, topic.id, challengeWords, userName || 'User', background);
       if (result.transcription && result.feedback) {
         setFeedback(result.feedback);
         setTranscription(result.transcription);
@@ -114,7 +109,7 @@ const App: React.FC = () => {
       setError(err instanceof Error && err.message ? err.message : 'Failed to evaluate. Please try again.');
       setScreen(Screen.Prompt);
     }
-  }, [currentPrompt, targetLanguage, proficiencyLevel, background, challengeWords, userName]);
+  }, [topic.id, currentPrompt, targetLanguage, proficiencyLevel, background, challengeWords, userName]);
 
   const navigate = (s: Screen) => {
     setError(null);
@@ -152,6 +147,8 @@ const App: React.FC = () => {
       default:
         return <PromptScreen
           prompt={currentPrompt}
+          topicTitle={topic.title}
+          followUps={followUps}
           onStartRecording={() => {
             if (getRecordingsLeftToday() <= 0) return;
             setError(null);

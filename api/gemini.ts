@@ -2,6 +2,7 @@ import { GoogleGenAI, Type } from '@google/genai';
 import { z } from 'zod';
 import { BACKGROUND_GAPS, BACKGROUND_ORIGINS, STAGES, VARIETY_MAX_LENGTH, type AIFeedback } from '../types.js';
 import { describeLearner, VARIETY_PATTERN } from '../utils/learner.js';
+import { findTopic, TOPIC_IDS } from '../prompts.js';
 import { DAILY_RECORDING_LIMIT, utcDay } from '../utils/dailyLimit.js';
 
 // Checked against ai.google.dev/gemini-api/docs/models on 2026-12-21: stable, takes audio, supports structured output.
@@ -30,11 +31,11 @@ const backgroundSchema = z.object({
   variety: z.string().trim().max(VARIETY_MAX_LENGTH).regex(VARIETY_PATTERN),
 });
 const languageSchema = z.string().trim().min(2).max(40).regex(/^[\p{L} ()'-]+$/u);
-const promptSchema = z.string().trim().min(1).max(300);
+const topicSchema = z.enum(TOPIC_IDS);
 
 const wordsRequestSchema = z.object({
   action: z.literal('words'),
-  prompt: promptSchema,
+  topicId: topicSchema,
   targetLanguage: languageSchema,
   proficiency: levelSchema,
   background: backgroundSchema,
@@ -47,7 +48,7 @@ const evaluateRequestSchema = z.object({
   targetLanguage: languageSchema,
   proficiency: levelSchema,
   background: backgroundSchema,
-  prompt: promptSchema,
+  topicId: topicSchema,
   challengeWords: z.array(z.string().trim().min(1).max(40)).max(6),
   userName: z.string().trim().min(1).max(60),
 });
@@ -56,6 +57,12 @@ const requestSchema = z.discriminatedUnion('action', [wordsRequestSchema, evalua
 
 type WordsRequest = z.infer<typeof wordsRequestSchema>;
 type EvaluateRequest = z.infer<typeof evaluateRequestSchema>;
+
+/** The topic text the person saw, rebuilt on the server so the AI never gets free text from the client. */
+const topicText = (input: WordsRequest | EvaluateRequest) => {
+  const { prompt, followUps } = findTopic(input.topicId)!.stages[input.proficiency];
+  return { prompt, followUps: followUps.join(' ') };
+};
 
 const scoreSchema = z.object({ score: z.number(), feedback: z.string() });
 const modelFeedbackSchema = z.object({
@@ -138,11 +145,12 @@ const readRequest = async (request: Request) => {
 const clampScore = (score: number) => Math.max(0, Math.min(100, Math.round(score)));
 
 const getWords = async (input: WordsRequest): Promise<string[]> => {
+  const topic = topicText(input);
   const systemInstruction = `You choose practice words for Hue, a speaking coach for people relearning a language.
 
 ${describeLearner(input.background, input.proficiency, input.targetLanguage)}
 
-Pick exactly 4 words or short everyday phrases IN ${input.targetLanguage} that fit the topic "${input.prompt}".
+Pick exactly 4 words or short everyday phrases IN ${input.targetLanguage} that would help them answer "${topic.prompt}" and its follow-up questions: ${topic.followUps}
 
 Rules:
 1. Write every word in ${input.targetLanguage}, never in English.
@@ -156,7 +164,7 @@ Rules:
 
   const response = await getClient().models.generateContent({
     model: MODEL,
-    contents: `Generate words for: "${input.prompt}"`,
+    contents: `Choose words for: "${topic.prompt}"`,
     config: {
       systemInstruction,
       responseMimeType: 'application/json',
@@ -209,6 +217,7 @@ const feedbackResponseSchema = {
 };
 
 const evaluate = async (input: EvaluateRequest): Promise<{ transcription: string; feedback: AIFeedback }> => {
+  const topic = topicText(input);
   const systemInstruction = `You are Hue, an honest and encouraging coach for people relearning a language. You are scoring a spoken answer from ${input.userName}.
 
 ${describeLearner(input.background, input.proficiency, input.targetLanguage)}
@@ -221,7 +230,7 @@ Treat ${input.userName} as someone recovering a language, not a beginner learnin
 - Rusty: expect real conversation. Focus on missing words, long word searches and English filling the gaps.
 
 **Rules:**
-1. Stay on topic. The answer should respond to the prompt: "${input.prompt}". If they talk about something unrelated, the Clarity score must be below 40.
+1. Stay on topic. The answer should respond to the prompt "${topic.prompt}". Answering any of the follow-up questions also counts as on topic: ${topic.followUps} If they talk about something unrelated, the Clarity score must be below 40.
 2. Regional, family and informal forms are correct. Do not mark down a word, accent, pronunciation or grammar pattern that is normal in the variety they know or in everyday family speech. Only mark something wrong if a speaker of that variety would also find it wrong.
 3. Switching to English for a missing word is part of relearning. Note it kindly and give the ${input.targetLanguage} word in the feedback, but do not treat it as a grammar error.
 4. Score each category from 1 to 100 for this stage. Keep scores honest: an answer that says almost nothing in ${input.targetLanguage} still scores low.
@@ -233,7 +242,7 @@ Treat ${input.userName} as someone recovering a language, not a beginner learnin
     contents: {
       parts: [
         { inlineData: { mimeType: GEMINI_AUDIO_TYPE[input.mimeType], data: input.audio } },
-        { text: `Evaluate this audio response to the prompt: "${input.prompt}".` },
+        { text: `Score this spoken answer to the prompt: "${topic.prompt}".` },
       ],
     },
     config: {

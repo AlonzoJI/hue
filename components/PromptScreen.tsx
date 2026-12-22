@@ -5,6 +5,8 @@ import { LANGUAGES } from './LanguageSelector';
 
 interface Props {
   prompt: string;
+  topicTitle: string;
+  followUps: readonly string[];
   onStartRecording: () => void;
   onNavigate: (screen: Screen) => void;
   error: string | null;
@@ -21,7 +23,7 @@ interface Props {
 }
 
 const PromptScreen: React.FC<Props> = ({
-  prompt, onStartRecording, onNavigate, error,
+  prompt, topicTitle, followUps, onStartRecording, onNavigate, error,
   targetLanguage, onLanguageChange, challengeWords,
   isLoadingWords, proficiencyLevel, userName, recordings = [],
   recordingsLeft, dailyLimit, nextResetAt,
@@ -126,9 +128,22 @@ const PromptScreen: React.FC<Props> = ({
 
         {/* Today's topic */}
         <div style={{ marginBottom: 24 }}>
-          <Label style={{ marginBottom: 10 }}>Today's topic</Label>
+          <Label style={{ marginBottom: 10 }}>Today's topic · {topicTitle}</Label>
           <Card style={{ padding: '18px 16px' }}>
             <p style={{ fontSize: 20, fontWeight: 600, letterSpacing: '-0.4px', color: C.text, lineHeight: 1.35 }}>{prompt}</p>
+          </Card>
+        </div>
+
+        {/* Follow-up questions */}
+        <div style={{ marginBottom: 24 }}>
+          <Label style={{ marginBottom: 10 }}>Keep going</Label>
+          <Card>
+            {followUps.map((question, i) => (
+              <p key={question} style={{
+                padding: '12px 16px', fontSize: 15, color: C.textSec, lineHeight: 1.4,
+                borderTop: i > 0 ? `1px solid ${C.divider}` : 'none',
+              }}>{question}</p>
+            ))}
           </Card>
         </div>
 
