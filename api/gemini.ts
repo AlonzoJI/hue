@@ -1,4 +1,4 @@
-import { GoogleGenAI, Type } from '@google/genai';
+import { GoogleGenAI, Modality, Type } from '@google/genai';
 import { z } from 'zod';
 import { BACKGROUND_GAPS, BACKGROUND_ORIGINS, STAGES, VARIETY_MAX_LENGTH, type AIFeedback, type LocalizedTopic } from '../types.js';
 import { describeLearner, VARIETY_PATTERN } from '../utils/learner.js';
@@ -6,9 +6,15 @@ import { findTopic, TOPIC_IDS } from '../prompts.js';
 import { DAILY_RECORDING_LIMIT, utcDay } from '../utils/dailyLimit.js';
 import { scoreAnswer } from '../utils/scoring.js';
 import { checkGaps, checkKept } from '../utils/recall.js';
+import { toWav } from '../utils/wav.js';
 
 // Checked against ai.google.dev/gemini-api/docs/models on 2026-12-21: stable, takes audio, supports structured output.
 const MODEL = 'gemini-3.1-flash-lite';
+// Checked against ai.google.dev/gemini-api/docs/models/gemini-3.8-flash-lite-tts on 2026-12-21. It reads
+// its input word for word and finds the language by itself. Sulafat is the voice the docs call "Warm".
+const SPEECH_MODEL = 'gemini-3.8-flash-lite-tts';
+const SPEECH_VOICE = 'Sulafat';
+export const MAX_SPEECH_CHARS = 600;
 const MAX_AUDIO_CHARS = 4_000_000;
 const MAX_BODY_CHARS = MAX_AUDIO_CHARS + 20_000;
 
@@ -55,10 +61,17 @@ const evaluateRequestSchema = z.object({
   userName: z.string().trim().min(1).max(60),
 });
 
-const requestSchema = z.discriminatedUnion('action', [wordsRequestSchema, evaluateRequestSchema]);
+// The question as it is shown, read aloud. Short and limited per day, so it can't be used as a free reader.
+const speakRequestSchema = z.object({
+  action: z.literal('speak'),
+  text: z.string().trim().min(1).max(MAX_SPEECH_CHARS),
+});
+
+const requestSchema = z.discriminatedUnion('action', [wordsRequestSchema, evaluateRequestSchema, speakRequestSchema]);
 
 type WordsRequest = z.infer<typeof wordsRequestSchema>;
 type EvaluateRequest = z.infer<typeof evaluateRequestSchema>;
+type SpeakRequest = z.infer<typeof speakRequestSchema>;
 
 /** The English topic text, looked up on the server from the fixed topic list so the AI never gets free text from the client. */
 const englishTopic = (input: WordsRequest | EvaluateRequest) => findTopic(input.topicId)!.stages[input.proficiency];
@@ -132,8 +145,10 @@ class DailyCounter {
 }
 
 const WORDS_DAILY_LIMIT = 40;
+const SPEAK_DAILY_LIMIT = 60;
 const scoredRecordings = new DailyCounter(DAILY_RECORDING_LIMIT);
 const wordRequests = new DailyCounter(WORDS_DAILY_LIMIT);
+const speakRequests = new DailyCounter(SPEAK_DAILY_LIMIT);
 
 const clientIp = (request: Request) =>
   request.headers.get('x-real-ip')
@@ -389,6 +404,23 @@ Treat ${input.userName} as someone recovering a language, not a beginner learnin
   };
 };
 
+/** The question read aloud by Gemini, as a WAV file in base64. */
+const speak = async (input: SpeakRequest): Promise<{ audio: string; mimeType: 'audio/wav' }> => {
+  const response = await getClient().models.generateContent({
+    model: SPEECH_MODEL,
+    contents: [{ parts: [{ text: input.text }] }],
+    config: {
+      responseModalities: [Modality.AUDIO],
+      speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: SPEECH_VOICE } } },
+    },
+  });
+  const part = response.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
+  const data = part?.inlineData?.data;
+  if (!data) throw new Error('No audio in the speech response.');
+  const wav = toWav(new Uint8Array(Buffer.from(data, 'base64')), part.inlineData?.mimeType ?? '');
+  return { audio: Buffer.from(wav).toString('base64'), mimeType: 'audio/wav' };
+};
+
 export default {
   async fetch(request: Request): Promise<Response> {
     if (request.method !== 'POST') {
@@ -408,6 +440,19 @@ export default {
           return json(429, { error: `That's all ${WORDS_DAILY_LIMIT} question requests for today. The English question still works.` });
         }
         return json(200, await getLocalizedTopic(input));
+      }
+
+      if (input.action === 'speak') {
+        if (speakRequests.reserve(ip) === null) {
+          return json(429, { error: `That's all ${SPEAK_DAILY_LIMIT} listens for today.` });
+        }
+        try {
+          return json(200, await speak(input));
+        } catch (error) {
+          // A failed read never uses up a listen.
+          speakRequests.release(ip);
+          throw error;
+        }
       }
 
       const remaining = scoredRecordings.reserve(ip);

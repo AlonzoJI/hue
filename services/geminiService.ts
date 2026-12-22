@@ -111,3 +111,43 @@ export const evaluateSpeech = async (
         throw error;
     }
 };
+
+const VOICE_CACHE = 'hue-voice-v1';
+
+/** A stable key for a piece of text, so the same question is only read by Gemini once per device. */
+const voiceKey = async (text: string) => {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+    const hex = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
+    return `/voice/${hex}.wav`;
+};
+
+const base64ToBlob = (base64: string, type: string) => {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type });
+};
+
+/**
+ * The text read aloud by Gemini's speech model, as a WAV blob. The first read is saved on this
+ * device, so playing the same question again costs nothing and works offline.
+ */
+export const getSpeech = async (text: string): Promise<Blob> => {
+    const cache = typeof caches !== 'undefined' && typeof crypto?.subtle !== 'undefined'
+        ? await caches.open(VOICE_CACHE).catch(() => null)
+        : null;
+    const key = cache ? await voiceKey(text) : null;
+    if (cache && key) {
+        const saved = await cache.match(key).catch(() => undefined);
+        if (saved) return saved.blob();
+    }
+
+    const { audio, mimeType } = await callApi<{ audio: string; mimeType: string }>({ action: 'speak', text });
+    if (typeof audio !== 'string' || !audio) throw new Error('The voice did not load.');
+    const blob = base64ToBlob(audio, mimeType || 'audio/wav');
+    if (cache && key) {
+        // Saving is a bonus: a full or blocked cache still plays this time.
+        await cache.put(key, new Response(blob, { headers: { 'Content-Type': blob.type } })).catch(() => {});
+    }
+    return blob;
+};

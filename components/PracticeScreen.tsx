@@ -1,7 +1,7 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { ChallengeWord, ProficiencyLevel, Recording, ShownTopic, TopicToggle } from '../types';
 import { Actions, ErrorText, Heading, Note, Pill, TextButton } from '../ui/parts';
-import { useSpeech } from '../hooks/useSpeech';
+import { useVoice } from '../hooks/useVoice';
 import AnswerStrip from './AnswerStrip';
 import { dayLabel, sessionTitle, wordsGotAway } from '../utils/sessions';
 import { languageCode } from '../utils/languageCodes';
@@ -33,16 +33,17 @@ export interface PracticeScreenProps {
 /** "Two words got away." Old sessions have no saved gaps, so they get nothing. */
 const lostWordsLine = (gapCount: number | undefined) => (gapCount === undefined ? null : wordsGotAway(gapCount));
 
-/** Listen reads the question aloud. Hidden when the device has no voice for the language. */
+/** Listen reads the question aloud in a natural voice, or the device voice when that can't load. */
 const ListenButton: React.FC<{ text: string; lang: string }> = ({ text, lang }) => {
-  const { available, speaking, speak, stop } = useSpeech(lang);
-  // New text (another topic, or the other language) stops whatever was being read.
-  useEffect(() => stop, [stop, text]);
-  if (!available) return null;
+  const { status, failed, play, stop } = useVoice(text, lang);
+  const label = status === 'loading' ? 'Loading' : status === 'playing' ? 'Stop' : 'Listen';
   return (
-    <TextButton onClick={() => (speaking ? stop() : speak(text))}>
-      {speaking ? 'Stop' : 'Listen'}
-    </TextButton>
+    <>
+      <TextButton onClick={() => (status === 'idle' ? play() : stop())} aria-busy={status === 'loading'}>
+        {label}
+      </TextButton>
+      {failed && <span className="muted" role="status" style={{ alignSelf: 'center' }}>Listen isn't working right now.</span>}
+    </>
   );
 };
 
