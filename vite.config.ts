@@ -55,7 +55,8 @@ export default defineConfig(({ command, mode }) => {
     server: {
       port: Number(process.env.PORT) || 3000,
       strictPort: true,
-      host: '0.0.0.0',
+      // This machine only: the dev server also runs the API with whatever keys the env files hold.
+      host: 'localhost',
     },
     plugins: [react(), localApi()],
     resolve: {
