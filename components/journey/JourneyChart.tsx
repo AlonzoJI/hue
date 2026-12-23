@@ -57,31 +57,36 @@ const ChosenSession: React.FC<{ point: ProgressPoint; measure: Measure; language
   );
 };
 
-/** The same numbers as the chart, as a table for screen readers. Hidden from view. */
+/**
+ * The same numbers as the chart, as a table for screen readers. Hidden from view. The wrapper does
+ * the hiding: a table ignores the 1px width, so on its own it would widen the page on phones.
+ */
 const ChartTable: React.FC<{ points: readonly ProgressPoint[]; language: string }> = ({ points, language }) => (
-  <table className="sr-only">
-    <caption>Your sessions in {language || 'this language'}, oldest first</caption>
-    <thead>
-      <tr>
-        <th scope="col">Date</th>
-        <th scope="col">Topic</th>
-        <th scope="col">Share of words in {language || 'the language'}</th>
-        <th scope="col">Words a minute</th>
-        <th scope="col">Words back by then</th>
-      </tr>
-    </thead>
-    <tbody>
-      {points.map(point => (
-        <tr key={point.session.id}>
-          <th scope="row">{dayLabel(point.at)}</th>
-          <td>{sessionTitle(point.session)}</td>
-          <td>{point.staying === null ? 'Not counted' : shortValue('staying', point.staying)}</td>
-          <td>{point.pace === null ? 'Too short to say' : shortValue('pace', point.pace)}</td>
-          <td>{point.wordsBack}</td>
+  <div className="sr-only">
+    <table>
+      <caption>Your sessions in {language || 'this language'}, oldest first</caption>
+      <thead>
+        <tr>
+          <th scope="col">Date</th>
+          <th scope="col">Topic</th>
+          <th scope="col">Share of words in {language || 'the language'}</th>
+          <th scope="col">Words a minute</th>
+          <th scope="col">Words back by then</th>
         </tr>
-      ))}
-    </tbody>
-  </table>
+      </thead>
+      <tbody>
+        {points.map(point => (
+          <tr key={point.session.id}>
+            <th scope="row">{dayLabel(point.at)}</th>
+            <td>{sessionTitle(point.session)}</td>
+            <td>{point.staying === null ? 'Not counted' : shortValue('staying', point.staying)}</td>
+            <td>{point.pace === null ? 'Too short to say' : shortValue('pace', point.pace)}</td>
+            <td>{point.wordsBack}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
 );
 
 /**

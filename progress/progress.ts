@@ -62,9 +62,15 @@ export const recallHistory = (sessions: readonly Recording[], saved: readonly Re
   const events = new Map<string, RecallEvent>();
   const keyOf = (event: RecallEvent) => `${event.language}|${event.wordKey}|${event.sessionId}|${event.kind}`;
   for (const event of saved) events.set(keyOf(event), event);
-  // In time order, so a word only counts as known once it has been lost before.
+  // In time order, so a word only counts as known once it has been lost before. Saved "lost" events
+  // count too: a session synced without its texts has no gaps, but its losses are in the saved history.
   const lostSoFar = new Set<string>();
+  const savedLost = saved.filter(event => event.kind === 'lost');
   for (const rec of oldestFirst(sessions)) {
+    const sessionTime = Date.parse(rec.id);
+    for (const event of savedLost) {
+      if (Date.parse(event.at) < sessionTime) lostSoFar.add(wordId(event.language, event.wordKey));
+    }
     for (const event of recallsFromRecording(rec, lostSoFar)) {
       const derived: RecallEvent = { language: event.language, wordKey: event.wordKey, sessionId: event.sessionId, kind: event.kind, at: event.at };
       if (!events.has(keyOf(derived))) events.set(keyOf(derived), derived);

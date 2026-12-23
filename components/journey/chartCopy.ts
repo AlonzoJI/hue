@@ -191,11 +191,13 @@ const wordsBackHeadline = (values: number[], range: RangeKey): Headline => {
   const whatGoingAgainMeans = 'A word stops counting when it gets away again. Using it in a later session brings it back.';
   const peak = Math.round(Math.max(...values));
   if (end > start) {
-    const sinceWhen = range === 'all' ? 'your first session' : `the start of the last ${range} days`;
+    const sinceWhen = range === 'all' ? 'your first session' : `your first session in the last ${range} days`;
     const upFrom = start === 0 ? '' : `Up from ${start} at ${sinceWhen}. `;
     if (peak > end) return { main: `${endWords}.`, detail: `${upFrom}There were ${peak} at most. ${whatGoingAgainMeans}` };
     return { main: `${endWords}.`, detail: `${upFrom}${whatBackMeans}` };
   }
+  // One session has nothing to compare with.
+  if (values.length === 1) return { main: `${endWords}.`, detail: whatBackMeans };
   if (end === start) {
     return { main: `${endWords}.`, detail: withRange(`The same number as at the start. ${whatBackMeans}`, range) };
   }

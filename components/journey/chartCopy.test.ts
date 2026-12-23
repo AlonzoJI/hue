@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { progressPoints, type RecallEvent } from '../../progress/progress';
 import { dayId, session, type SessionSpec } from '../../progress/testSessions';
 import { headlineFor, noPaceText, rangeStart, scaleMax, skippedText, valueSentence, type HeadlineInput } from './chartCopy';
-import { nextIndex } from './chartNav';
+import { indexAt, nextIndex } from './chartNav';
 
 const pointsOf = (specs: SessionSpec[], saved: RecallEvent[] = [], language = 'Spanish') =>
   progressPoints(specs.map(session), saved, language);
@@ -85,7 +85,7 @@ test('words back in a range start from the count at the first session in that ra
   const all = pointsOf(specs);
   const h = headlineFor({ points: all.slice(1), measure: 'wordsBack', language: 'Spanish', range: '30', skipped: 0, sessionsInLanguage: 3 });
   assert.equal(h.main, 'Two words are back.');
-  assert.match(h.detail, /^Up from 1 at the start of the last 30 days\./);
+  assert.match(h.detail, /^Up from 1 at your first session in the last 30 days\./);
 });
 
 test('one session says it is one, and claims no change', () => {
@@ -158,4 +158,24 @@ test('arrow keys reach every one of 200 sessions, one at a time', () => {
   assert.equal(nextIndex(195, 'PageUp', 200), 199);
   assert.equal(nextIndex(3, 'Tab', 200), null);
   assert.equal(nextIndex(0, 'ArrowRight', 0), null);
+});
+
+test('a press at any point on the plot chooses the session under it, even at 200 sessions', () => {
+  assert.equal(indexAt(0, 300, 200), 0);
+  assert.equal(indexAt(150, 300, 200), 100);
+  assert.equal(indexAt(299.9, 300, 200), 199);
+  assert.equal(indexAt(-5, 300, 200), 0);
+  assert.equal(indexAt(400, 300, 200), 199);
+  assert.equal(indexAt(10, 300, 0), null);
+  const reached = new Set(Array.from({ length: 300 }, (_, x) => indexAt(x + 0.5, 300, 200)));
+  assert.equal(reached.size, 200);
+});
+
+test('words back from a single measured session claims no comparison', () => {
+  const h = headlineFor(input([
+    { day: 1, noMetrics: true, lost: ['nevera'] },
+    { day: 2, used: ['nevera'] },
+  ], { measure: 'wordsBack' }));
+  assert.equal(h.main, 'One word is back.');
+  assert.doesNotMatch(h.detail, /same|start|up from|down from/i);
 });

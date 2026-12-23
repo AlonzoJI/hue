@@ -44,7 +44,6 @@ export interface KeptItem {
   note: string;
 }
 
-/** A word they reached for and couldn't find. */
 /** One tappable piece of a corrected sentence. The pieces' text joins back into the exact sentence. */
 export interface SentencePiece {
   text: string; // Exactly as it appears in the sentence, spaces and punctuation included.
@@ -52,6 +51,7 @@ export interface SentencePiece {
   note: string; // What it does in the sentence, in plain words.
 }
 
+/** A word they reached for and couldn't find. */
 export interface WordGap {
   said: string; // What they said instead, from the transcription.
   word: string; // The word in the target language.

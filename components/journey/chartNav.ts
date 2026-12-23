@@ -27,3 +27,12 @@ export const nextIndex = (current: number, key: string, count: number): number |
       return null;
   }
 };
+
+/**
+ * The session under a pointer `offset` pixels from the left of a plot `width` pixels wide, so a
+ * press and drag can choose any session even when bars are thinner than a finger.
+ */
+export const indexAt = (offset: number, width: number, count: number): number | null => {
+  if (count === 0 || width <= 0) return null;
+  return Math.min(count - 1, Math.max(0, Math.floor((offset / width) * count)));
+};

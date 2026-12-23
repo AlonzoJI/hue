@@ -26,6 +26,8 @@
 .chart-bars {
   position: absolute; inset: 28px 0 0 0; display: flex; align-items: stretch;
   border-top: 1px solid var(--track); border-bottom: 1px solid var(--track);
+  /* Sideways drags choose sessions; up and down still scroll the page. */
+  touch-action: pan-y;
 }
 .chart-column {
   flex: 1 1 0; min-width: 0; height: 100%; padding: 0;

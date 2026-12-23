@@ -2,7 +2,7 @@ import React, { useRef } from 'react';
 import { valueOf, type Measure, type ProgressPoint } from '../../progress/progress';
 import { dayLabel, sessionTitle } from '../../utils/sessions';
 import { measureName, scaleMax, shortValue, valueSentence } from './chartCopy';
-import { nextIndex } from './chartNav';
+import { indexAt, nextIndex } from './chartNav';
 
 interface Props {
   points: readonly ProgressPoint[];
@@ -53,6 +53,22 @@ const ChartBars: React.FC<Props> = ({ points, measure, language, chosen, onChoos
     buttons.current[next]?.focus();
   };
 
+  // A finger can't hit a 2px bar, so pressing and dragging across the plot chooses by position.
+  // Only for touch and pen: a mouse already chooses by hovering each bar.
+  const chooseAt = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const index = indexAt(event.clientX - rect.left, rect.width, count);
+    if (index !== null && index !== chosen) onChoose(index);
+  };
+  const onPointerDown = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse') return;
+    chooseAt(event);
+  };
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (event.pointerType === 'mouse' || event.buttons === 0) return;
+    chooseAt(event);
+  };
+
   const first = points[0];
   const last = points[count - 1];
 
@@ -71,6 +87,8 @@ const ChartBars: React.FC<Props> = ({ points, measure, language, chosen, onChoos
             aria-label={`${measureName(measure, language)}, ${count} ${count === 1 ? 'session' : 'sessions'}. Use the left and right arrow keys to choose one.`}
             aria-describedby={describedBy}
             onKeyDown={onKeyDown}
+            onPointerDown={onPointerDown}
+            onPointerMove={onPointerMove}
             style={{ gap }}
           >
             {points.map((point, index) => {

@@ -56,6 +56,14 @@ test('saved events count for sessions that came from the account without their t
   assert.deepEqual(progressPoints(synced, saved, 'Spanish').map(p => p.wordsBack), [0, 1]);
 });
 
+test('a word lost in a synced session and used in a later local one without saved events is back', () => {
+  const synced = session({ day: 1 });
+  const lostThere = { ...synced, transcription: '', feedback: { ...synced.feedback, gaps: undefined, challengeWordsUsed: [] } };
+  const later = session({ day: 2, used: ['nevera'] });
+  const saved: RecallEvent[] = [{ language: 'Spanish', wordKey: 'nevera', sessionId: dayId(1), kind: 'lost', at: dayId(1) }];
+  assert.deepEqual(progressPoints([lostThere, later], saved, 'Spanish').map(p => p.wordsBack), [0, 1]);
+});
+
 test('an event both saved and worked out from its session counts once', () => {
   const sessions = [session({ day: 1, lost: ['nevera'] }), session({ day: 2, used: ['nevera'] })];
   const events = recallHistory(sessions, [
