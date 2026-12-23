@@ -1,6 +1,7 @@
-import { afterEach, test } from 'node:test';
+import { afterEach, describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fakeGeminiOn } from './fakeGemini';
+import { fakeGeminiOn, fakeGenAI, setFakePieces } from './fakeGemini';
+import { checkPieces } from '../utils/sentencePieces';
 
 const saved = { ...process.env };
 afterEach(() => {
@@ -33,4 +34,46 @@ test('the fake never runs in a production build', () => {
   delete process.env.VERCEL_ENV;
   process.env.NODE_ENV = 'production';
   assert.equal(fakeGeminiOn(), false);
+});
+
+describe('the fake corrected sentences', () => {
+  const evaluateParams = { model: 'fake', contents: {}, config: { responseSchema: { properties: { transcription: {} } } } };
+  type FakeGap = { word: string; example: string; pieces?: unknown };
+  const fakeGaps = async () => {
+    const gaps: FakeGap[] = [];
+    // Three calls cover every made-up answer once.
+    for (let i = 0; i < 3; i += 1) {
+      const reply = await fakeGenAI.models.generateContent(evaluateParams);
+      gaps.push(...JSON.parse((reply as { text: string }).text).gaps);
+    }
+    return gaps;
+  };
+  afterEach(() => setFakePieces(null));
+
+  it('sends pieces that pass the check by default', async () => {
+    delete process.env.HUE_FAKE_PIECES;
+    const gaps = await fakeGaps();
+    assert.equal(gaps.length, 4);
+    for (const gap of gaps) assert.ok(checkPieces(gap.pieces, gap.example, gap.word, 'es'), gap.example);
+  });
+
+  for (const mode of ['broken', 'missing', 'many'] as const) {
+    it(`sends pieces the check drops when set to ${mode}`, async () => {
+      setFakePieces(mode);
+      const gaps = await fakeGaps();
+      assert.equal(gaps.length, 4);
+      for (const gap of gaps) assert.equal(checkPieces(gap.pieces, gap.example, gap.word, 'es'), undefined, gap.example);
+      if (mode === 'missing') assert.ok(gaps.every(gap => !('pieces' in gap)));
+    });
+  }
+
+  it('reads the mode from HUE_FAKE_PIECES when no test set one', async () => {
+    process.env.HUE_FAKE_PIECES = 'broken';
+    try {
+      const gaps = await fakeGaps();
+      assert.ok(gaps.every(gap => checkPieces(gap.pieces, gap.example, gap.word, 'es') === undefined));
+    } finally {
+      delete process.env.HUE_FAKE_PIECES;
+    }
+  });
 });

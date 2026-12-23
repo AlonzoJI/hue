@@ -56,7 +56,7 @@ const recallSchema = z.object({
   at: time,
 });
 
-const textSchema = z.object({
+export const textSchema = z.object({
   user_id: z.string(),
   client_id: z.string(),
   transcription: z.string(),
@@ -69,7 +69,8 @@ const textSchema = z.object({
       clarity: z.string().catch(''),
     }).catch({ grammar: '', pronunciation: '', fluency: '', vocabulary: '', clarity: '' }),
     kept: z.array(z.object({ quote: z.string(), note: z.string() })).catch([]),
-    gaps: z.array(z.object({ word: z.string(), said: z.string(), example: z.string() })).catch([]),
+    // Pieces are checked again when the session is rebuilt (checkPieces), so any shape is let through here.
+    gaps: z.array(z.object({ word: z.string(), said: z.string(), example: z.string(), pieces: z.unknown().optional() })).catch([]),
     practice: z.array(z.object({ word: z.string(), feedback: z.string() })).catch([]),
   }),
 });

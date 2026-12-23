@@ -5,6 +5,7 @@ import { Heading, Pill } from '../ui/parts';
 import { languageCode } from '../utils/languageCodes';
 import { dayLabel, sessionTitle } from '../utils/sessions';
 import './review/review.css';
+import SentencePieces from './review/SentencePieces';
 import {
   SKILL_NAMES, headingDetail, languageLine, mainPoint, markPhrases, meaningText, scoreNote,
 } from './review/reviewCopy';
@@ -30,6 +31,7 @@ const ReviewScreen: React.FC<ReviewScreenProps> = ({ recording, primary, seconda
   const hasTranscript = transcription.trim().length > 0;
   // Sessions from the account arrive without example sentences unless transcripts are synced.
   const hasExamples = gaps.some(gap => gap.example.trim());
+  const hasPieces = gaps.some(gap => gap.example.trim() && gap.pieces?.length);
   const transcriptPieces = markPhrases(transcription, gaps.map(gap => gap.said), lang);
   const skillNotes = SKILL_NAMES.filter(([key]) => feedback[key].feedback?.trim());
 
@@ -109,11 +111,14 @@ const ReviewScreen: React.FC<ReviewScreenProps> = ({ recording, primary, seconda
               {hasExamples
                 ? (gaps.length === 1 ? 'Your sentence with the word back.' : 'Your sentences with the words back.')
                 : (gaps.length === 1 ? 'The word that got away.' : 'The words that got away.')}
+              {hasPieces && <span className="muted"> Tap any word to see what it does.</span>}
             </h2>
             <div className="review-gaps">
               {gaps.map((gap, i) => (
                 <div key={i} className="review-gap">
-                  {gap.example.trim() && (
+                  {gap.example.trim() && gap.pieces?.length ? (
+                    <SentencePieces pieces={gap.pieces} word={gap.word} lang={lang} />
+                  ) : gap.example.trim() && (
                     <p lang={lang} dir="auto" className="review-example">
                       {markPhrases(gap.example, [gap.word], lang).map((piece, j) =>
                         piece.marked ? <span key={j} className="review-back">{piece.text}</span> : piece.text,

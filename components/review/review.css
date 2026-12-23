@@ -11,6 +11,20 @@
 .review-gap { display: flex; flex-direction: column; gap: 12px; }
 .review-example { font-size: 32px; line-height: 40px; font-weight: 500; letter-spacing: -0.03em; overflow-wrap: anywhere; }
 .review-back { background: var(--marigold); padding: 2px 9px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+/* A corrected sentence whose pieces can be tapped. Plain type: each piece is a button that looks like
+   the word itself, underlined when chosen. Only the word that came back is highlighted. */
+.review-pieces-wrap { display: flex; flex-direction: column; gap: 12px; }
+.review-example.review-pieces { font-size: 32px; line-height: 44px; letter-spacing: -0.03em; }
+.review-piece {
+  font: inherit; letter-spacing: inherit; color: var(--ink); text-align: inherit;
+  background: none; border: 0; border-radius: 0; margin: 0; padding: 2px 0;
+  max-width: 100%; white-space: normal; overflow-wrap: anywhere; vertical-align: baseline; cursor: pointer;
+}
+.review-piece:hover:not(.review-piece-on) { text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: var(--muted); text-underline-offset: 7px; }
+.review-piece-on { text-decoration: underline; text-decoration-thickness: 3px; text-underline-offset: 7px; }
+.review-piece-back { background: var(--marigold); padding: 2px 9px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.review-piece-note { min-height: 52px; max-width: 560px; font-size: 18px; line-height: 26px; overflow-wrap: anywhere; }
+.review-piece-meaning { font-weight: 500; }
 .review-list { display: flex; flex-direction: column; gap: 12px; font-size: 18px; line-height: 27px; overflow-wrap: anywhere; }
 .review-side { min-width: 0; display: flex; flex-direction: column; gap: 28px; }
 .review-score { font-size: 120px; line-height: 104px; font-weight: 500; letter-spacing: -0.065em; }
@@ -36,10 +50,14 @@
 @media (min-width: 1100px) and (min-height: 720px) {
   .review-side { position: sticky; top: 40px; }
 }
+@media (min-width: 760px) {
+  .review-example { font-size: 40px; line-height: 48px; letter-spacing: -0.035em; }
+  .review-example.review-pieces { font-size: 40px; line-height: 52px; letter-spacing: -0.035em; }
+}
 @media (max-width: 759px) {
   .review { gap: 32px; }
   .review-body { gap: 36px; }
   .review-side { gap: 22px; }
   .review-score { font-size: 88px; line-height: 80px; }
-  .review-example { font-size: 26px; line-height: 34px; letter-spacing: -0.025em; }
+  .review-example { font-size: 32px; line-height: 40px; letter-spacing: -0.03em; }
 }

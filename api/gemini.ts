@@ -9,6 +9,8 @@ import { scoreAnswer } from '../utils/scoring.js';
 import { checkGaps, checkKept } from '../utils/recall.js';
 import { toWav } from '../utils/wav.js';
 import { fakeGeminiOn, fakeGenAI } from '../server/fakeGemini.js';
+import { withCheckedPieces } from '../utils/sentencePieces.js';
+import { languageCode } from '../utils/languageCodes.js';
 
 // Checked against ai.google.dev/gemini-api/docs/models on 2026-12-21: stable, takes audio, supports structured output.
 const MODEL = 'gemini-3.1-flash-lite';
@@ -109,6 +111,8 @@ const modelFeedbackSchema = z.object({
     word: z.string().trim().min(1).max(60),
     meaning: z.string().trim().min(1).max(80),
     example: z.string().trim().min(1).max(300),
+    // Checked in full by checkPieces below. Bad pieces are dropped there without losing the gap.
+    pieces: z.unknown().optional(),
   })).catch([]),
 });
 
@@ -286,8 +290,21 @@ const feedbackResponseSchema = {
           word: { type: Type.STRING, description: 'The word they were looking for, in the target language.' },
           meaning: { type: Type.STRING, description: 'A short English meaning, 1 to 4 words.' },
           example: { type: Type.STRING, description: 'Their own sentence from the transcription with the right word in place.' },
+          pieces: {
+            type: Type.ARRAY,
+            description: 'The example split into pieces, in order. Joined together, their text is exactly the example.',
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                text: { type: Type.STRING, description: 'The piece exactly as it appears in the example, with the space or punctuation after it.' },
+                meaning: { type: Type.STRING, description: 'A short English meaning, 1 to 5 words.' },
+                note: { type: Type.STRING, description: 'In plain English, what this piece does in the sentence. One short sentence.' },
+              },
+              required: ['text', 'meaning', 'note'],
+            },
+          },
         },
-        required: ['said', 'word', 'meaning', 'example'],
+        required: ['said', 'word', 'meaning', 'example', 'pieces'],
       },
     },
   },
@@ -324,7 +341,8 @@ Treat ${input.userName} as someone recovering a language, not a beginner learnin
 7. Challenge words: check whether ${input.userName} used each of [${input.challengeWords.join(', ')}].
 8. kept: 1 to 3 specific things they still have, such as a verb form, an expression, a family word or a sentence pattern. Copy each quote exactly from the transcription, in their own words. The note says in plain English what it shows, for example "the past tense for things you used to do". No general praise.
 9. gaps: up to 5 words they reached for and couldn't find. A gap is only one of these: a word they said in another language, a word they described or talked around, or a word they made up. A grammar slip is not a gap. A word they simply didn't use is not a gap. For each gap: said is what they said instead, copied exactly from the transcription; word is the ${input.targetLanguage} word they were looking for, as people from their variety say it; meaning is a short English meaning; example is their own sentence from the transcription with the right word in place and the rest unchanged. If there are no gaps, return an empty list.
-10. Feedback: 1 or 2 short, specific points per category, in English, plain and warm. Mention a word or phrase they recovered when you can. Address ${input.userName} by name only if it feels natural.`;
+10. pieces: for each gap, split its example into pieces so ${input.userName} can tap a piece and see what it does. A piece is one word, or a few words that only make sense together. The word they were looking for is always its own piece. Copy each piece's text exactly from the example, keeping the space or punctuation that follows it, so the pieces joined together give back the example exactly, character for character. meaning is a short English meaning of the piece. note says in plain English what the piece does in this sentence, such as "shows this happened more than once"; for the word they were looking for, say how people from their variety use it. Keep notes short and leave a note empty rather than state the obvious.
+11. Feedback: 1 or 2 short, specific points per category, in English, plain and warm. Mention a word or phrase they recovered when you can. Address ${input.userName} by name only if it feels natural.`;
 
   const response = await getClient().models.generateContent({
     model: MODEL,
@@ -368,7 +386,7 @@ Treat ${input.userName} as someone recovering a language, not a beginner learnin
       challengeWordsUsed,
       targetShare,
       kept: checkKept(parsed.kept, parsed.transcription),
-      gaps: checkGaps(parsed.gaps, parsed.transcription),
+      gaps: checkGaps(parsed.gaps.map(gap => withCheckedPieces(gap, languageCode(input.targetLanguage))), parsed.transcription),
     },
     counts: {
       targetWords: Math.max(0, Math.round(parsed.languageMix.targetLanguageWords)),

@@ -4,6 +4,7 @@ import { findTopic } from '../prompts';
 import { buildStrip } from '../utils/strip';
 import { languageCode } from '../utils/languageCodes';
 import { normalizeStage } from '../utils/learner';
+import { checkPieces } from '../utils/sentencePieces';
 import type {
   LocalRecall, LocalWord, RecallKind, RecallRow, SessionRow, TextDetails, TextRow, WordRow,
 } from './types';
@@ -164,7 +165,12 @@ export const textRow = (rec: Recording, userId: string): TextRow => {
   const details: TextDetails = {
     skills: Object.fromEntries(SKILLS.map(skill => [skill, feedback[skill].feedback ?? ''])) as TextDetails['skills'],
     kept: (feedback.kept ?? []).map(item => ({ quote: item.quote, note: item.note })),
-    gaps: (feedback.gaps ?? []).map(gap => ({ word: gap.word, said: gap.said, example: gap.example })),
+    gaps: (feedback.gaps ?? []).map(gap => ({
+      word: gap.word,
+      said: gap.said,
+      example: gap.example,
+      ...(gap.pieces?.length && { pieces: gap.pieces.map(piece => ({ text: piece.text, meaning: piece.meaning, note: piece.note })) }),
+    })),
     practice: (feedback.challengeWordsUsed ?? []).map(item => ({ word: item.word, feedback: item.feedback ?? '' })),
   };
   return { user_id: userId, client_id: rec.id, transcription: clip(rec.transcription, 20000), details };
@@ -207,12 +213,15 @@ export const recordingFromCloud = (
     .map(recall => {
       const word = words.get(wordId(recall.language, recall.word_key));
       const said = details?.gaps.find(gap => wordKeyOf(gap.word) === recall.word_key);
-      return {
+      const rebuilt: WordGap = {
         word: word?.word ?? recall.word_key,
         meaning: word?.meaning ?? '',
         said: said?.said ?? '',
         example: said?.example ?? '',
       };
+      // Pieces come back only with the synced texts, and only if they still join into the example.
+      const pieces = said?.pieces && checkPieces(said.pieces, rebuilt.example, rebuilt.word, languageCode(row.language));
+      return pieces ? { ...rebuilt, pieces } : rebuilt;
     });
   const item = (skill: typeof SKILLS[number], value: number): FeedbackItem => ({ score: value, feedback: details?.skills[skill] ?? '' });
   const feedback: AIFeedback = {

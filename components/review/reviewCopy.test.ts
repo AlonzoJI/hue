@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { AIFeedback, Recording } from '../../types';
 import { isRightToLeft } from '../../utils/strip';
-import { gapsText, headingDetail, languageLine, mainPoint, markPhrases, meaningText, scoreNote, strongestSkill } from './reviewCopy';
+import { gapsText, headingDetail, languageLine, mainPoint, markPhrases, meaningText, pieceMeaningText, scoreNote, strongestSkill } from './reviewCopy';
 
 const skill = (score: number) => ({ score, feedback: '' });
 const feedback = (overrides: Partial<AIFeedback> = {}): AIFeedback => ({
@@ -89,4 +89,12 @@ test('meaningText adds one period', () => {
 test('isRightToLeft knows Arabic', () => {
   assert.equal(isRightToLeft('ar'), true);
   assert.equal(isRightToLeft('es'), false);
+});
+
+test('a piece meaning reads as a short sentence', () => {
+  assert.equal(pieceMeaningText('kitchen'), 'Kitchen.');
+  assert.equal(pieceMeaningText(' used to cook '), 'Used to cook.');
+  assert.equal(pieceMeaningText('In the.'), 'In the.');
+  assert.equal(pieceMeaningText('Why?'), 'Why?');
+  assert.equal(pieceMeaningText(''), '');
 });

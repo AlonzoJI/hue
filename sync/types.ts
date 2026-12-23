@@ -1,4 +1,4 @@
-import type { Recording } from '../types';
+import type { Recording, SentencePiece } from '../types';
 
 // The shapes sync works with. The device is the source of truth; the cloud holds a copy.
 
@@ -116,7 +116,8 @@ export interface RecallRow {
 export interface TextDetails {
   skills: Record<'grammar' | 'pronunciation' | 'fluency' | 'vocabulary' | 'clarity', string>;
   kept: { quote: string; note: string }[];
-  gaps: { word: string; said: string; example: string }[];
+  /** `pieces` only on sessions scored after sentences could be tapped, and only when they joined back into `example`. */
+  gaps: { word: string; said: string; example: string; pieces?: SentencePiece[] }[];
   practice: { word: string; feedback: string }[];
 }
 

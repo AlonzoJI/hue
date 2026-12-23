@@ -102,3 +102,11 @@ export const languageLine = (recording: Recording): string | null => {
 
 /** "means the fridge." from a meaning that may or may not end in a period. */
 export const meaningText = (meaning: string) => `means ${meaning.trim().replace(/[.。]+$/u, '')}.`;
+
+/** "Kitchen." from "kitchen": a piece's meaning written as a short sentence of its own. */
+export const pieceMeaningText = (meaning: string) => {
+  const trimmed = meaning.trim();
+  if (!trimmed) return '';
+  const capital = trimmed[0].toLocaleUpperCase('en') + trimmed.slice(1);
+  return /[.!?。]$/u.test(capital) ? capital : `${capital}.`;
+};
