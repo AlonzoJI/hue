@@ -8,6 +8,7 @@ import { supabaseCloud } from '../sync/cloud';
 import { clearLocally, clearPendingSince, heldBackCount, saveLocally, textsOnlyHereCount, waitingCount } from '../sync/engine';
 import { createRunner } from '../sync/runner';
 import type { OwnerStore } from '../sync/types';
+import type { RecallEvent } from '../progress/progress';
 import { normalizeStage } from '../utils/learner';
 import { newestFirst } from '../utils/sessions';
 
@@ -20,6 +21,8 @@ export interface SessionsState {
   ready: boolean;
   /** Newest first. */
   sessions: Recording[];
+  /** Every recall event the device holds for this owner, for the journey. */
+  recalls: RecallEvent[];
   /** Sessions not in the cloud yet. Always 0 signed out. */
   waiting: number;
   online: boolean;
@@ -38,7 +41,7 @@ export interface SessionsState {
 }
 
 const INITIAL: SessionsState = {
-  owner: undefined, ready: false, sessions: [], waiting: 0,
+  owner: undefined, ready: false, sessions: [], recalls: [], waiting: 0,
   online: typeof navigator === 'undefined' ? true : navigator.onLine,
   clearPending: false, syncFailed: false, signedOutOffer: 0, heldBack: 0, failedInARow: 0, blocked: false,
 };
@@ -86,18 +89,22 @@ const loadSessions = async (store: OwnerStore) => {
   return newestFirst(recordings.map(rec => ({ ...rec, proficiencyLevel: normalizeStage(rec.proficiencyLevel) })));
 };
 
+const loadRecalls = async (store: OwnerStore): Promise<RecallEvent[]> =>
+  (await store.recalls.all()).map(({ language, wordKey, sessionId, kind, at }) => ({ language, wordKey, sessionId, kind, at }));
+
 /** Re-reads the owner's sessions and sync status from the device. */
 const refresh = async (owner: Owner) => {
   const token = generation;
   const store = ownerStore(owner);
-  const [sessions, waiting, clearSince, heldBack] = await Promise.all([
+  const [sessions, recalls, waiting, clearSince, heldBack] = await Promise.all([
     loadSessions(store),
+    loadRecalls(store),
     owner === null ? 0 : waitingCount(store),
     owner === null ? null : clearPendingSince(store),
     owner === null ? 0 : heldBackCount(store),
   ]);
   if (token !== generation || state.owner !== owner) return;
-  setState({ sessions, waiting, clearPending: !!clearSince, heldBack, ready: true, blocked: false });
+  setState({ sessions, recalls, waiting, clearPending: !!clearSince, heldBack, ready: true, blocked: false });
 };
 
 const signedOutOfferFor = async (userId: string) => {
@@ -111,7 +118,7 @@ export const setOwner = async (owner: Owner | undefined) => {
   generation += 1;
   const token = generation;
   setState({
-    owner, ready: false, sessions: [], waiting: 0, clearPending: false, syncFailed: false, signedOutOffer: 0,
+    owner, ready: false, sessions: [], recalls: [], waiting: 0, clearPending: false, syncFailed: false, signedOutOffer: 0,
     heldBack: 0, failedInARow: 0,
   });
   if (owner === undefined) return;
@@ -133,8 +140,9 @@ export const addSession = async (recording: Recording) => {
   const owner = state.owner;
   if (owner === undefined) throw new Error('Sessions are not ready yet.');
   await saveLocally(ownerStore(owner), [recording]);
+  const recalls = await loadRecalls(ownerStore(owner));
   if (state.owner !== owner) return;
-  setState({ sessions: newestFirst([recording, ...state.sessions.filter(rec => rec.id !== recording.id)]) });
+  setState({ sessions: newestFirst([recording, ...state.sessions.filter(rec => rec.id !== recording.id)]), recalls });
   if (owner !== null) {
     setState({ waiting: await waitingCount(ownerStore(owner)) });
     void runner.sync(owner);
@@ -152,11 +160,11 @@ export const clearSessions = async () => {
   const store = ownerStore(owner);
   if (owner === null) {
     await Promise.all([store.sessions.clear(), store.states.clear(), store.words.clear(), store.recalls.clear()]);
-    setState({ sessions: [] });
+    setState({ sessions: [], recalls: [] });
     return;
   }
   await clearLocally(store);
-  setState({ sessions: [], waiting: 0, clearPending: true });
+  setState({ sessions: [], recalls: [], waiting: 0, clearPending: true });
   void runner.sync(owner);
 };
 

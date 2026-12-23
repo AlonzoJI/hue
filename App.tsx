@@ -37,7 +37,7 @@ const NO_FLOW: Flow = { kind: 'none' };
 const App: React.FC = () => {
   const { account } = useAccount();
   // Sessions for whoever is using Hue: this browser signed out, or the signed-in account.
-  const { ready, sessions: pastRecordings, addSession, clearSessions, blocked } = useSessions(account);
+  const { ready, sessions: pastRecordings, recalls, addSession, clearSessions, blocked } = useSessions(account);
   const [flow, setFlow] = useState<Flow>(NO_FLOW);
   const { route, go } = useHashRoute();
   const [error, setError] = useState<string | null>(null);
@@ -331,7 +331,7 @@ const App: React.FC = () => {
         };
       }
       case 'journey':
-        return { active: 'journey', content: <JourneyScreen recordings={pastRecordings} onOpen={openSession} /> };
+        return { active: 'journey', content: <JourneyScreen recordings={pastRecordings} recalls={recalls} onOpen={openSession} /> };
       case 'history':
         return { active: 'history', content: <HistoryScreen recordings={pastRecordings} onOpen={openSession} /> };
       case 'profile':

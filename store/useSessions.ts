@@ -1,5 +1,6 @@
 import { useEffect, useSyncExternalStore } from 'react';
 import type { Recording } from '../types';
+import type { RecallEvent } from '../progress/progress';
 import type { Account } from '../account/types';
 import { ownerOf } from '../account/types';
 import { addSession, clearSessions, getState, setOwner, subscribe } from './sessionStore';
@@ -12,6 +13,8 @@ export interface SessionsApi {
   ready: boolean;
   /** Newest first. */
   sessions: Recording[];
+  /** Every recall event for the current owner, for the journey. */
+  recalls: RecallEvent[];
   /** Saves on the device first. */
   addSession: (recording: Recording) => Promise<void>;
   /** Deletes every session for the current owner. */
@@ -32,6 +35,7 @@ export const useSessions = (account: Account): SessionsApi => {
   return {
     ready: current && state.ready,
     sessions: current ? state.sessions : [],
+    recalls: current ? state.recalls : [],
     addSession,
     clearSessions,
     blocked: state.blocked,

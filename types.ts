@@ -45,11 +45,19 @@ export interface KeptItem {
 }
 
 /** A word they reached for and couldn't find. */
+/** One tappable piece of a corrected sentence. The pieces' text joins back into the exact sentence. */
+export interface SentencePiece {
+  text: string; // Exactly as it appears in the sentence, spaces and punctuation included.
+  meaning: string; // Short English meaning.
+  note: string; // What it does in the sentence, in plain words.
+}
+
 export interface WordGap {
   said: string; // What they said instead, from the transcription.
   word: string; // The word in the target language.
   meaning: string; // Short English meaning.
   example: string; // Their own sentence with the word in place.
+  pieces?: SentencePiece[]; // Missing on older sessions, or when the pieces did not join back into `example`.
 }
 
 export interface AIFeedback {
