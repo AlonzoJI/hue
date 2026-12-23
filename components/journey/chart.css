@@ -1,0 +1,52 @@
+/* The journey chart. Colors come from the variables in styles.css. No movement, so nothing to turn off for reduced motion. */
+.chart-controls { display: flex; flex-direction: column; gap: 16px; }
+.chart-tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+.chart-tab {
+  display: inline-flex; align-items: center; height: 46px; padding: 0 20px; border-radius: 999px;
+  font-size: 16px; font-weight: 500; background: var(--quiet); color: var(--ink);
+}
+.chart-tab:hover { background: var(--quiet-hover); }
+.chart-tab[aria-pressed='true'] { background: var(--ink); color: var(--on-ink); }
+
+.chart-filters { display: flex; flex-wrap: wrap; gap: 8px 28px; }
+.chart-filter { display: inline-flex; align-items: center; gap: 10px; color: var(--muted); }
+.chart-filter select {
+  min-height: 44px; padding: 0 4px; border: 0; border-bottom: 1px solid var(--ink); border-radius: 0;
+  background: transparent; color: var(--ink); font-weight: 500; cursor: pointer;
+}
+
+.chart { --chart-gutter: 48px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.chart-axis-title { color: var(--muted); }
+.chart-frame { display: grid; grid-template-columns: var(--chart-gutter) minmax(0, 1fr); height: 278px; }
+.chart-gutter { position: relative; color: var(--muted); font-size: 14px; line-height: 18px; }
+.chart-tick { position: absolute; right: 10px; transform: translateY(-50%); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.chart-tick-top { top: 28px; }
+.chart-tick-bottom { bottom: 0; }
+.chart-plot { position: relative; min-width: 0; }
+.chart-bars {
+  position: absolute; inset: 28px 0 0 0; display: flex; align-items: stretch;
+  border-top: 1px solid var(--track); border-bottom: 1px solid var(--track);
+}
+.chart-column {
+  flex: 1 1 0; min-width: 0; height: 100%; padding: 0;
+  display: flex; flex-direction: column; justify-content: flex-end;
+}
+.chart-bar { display: block; width: 100%; background: var(--bar); }
+.chart-column:hover .chart-bar { background: var(--muted); }
+.chart-bar-chosen, .chart-column:hover .chart-bar-chosen { background: var(--ink); }
+/* A session too short for a pace: a short dashed stub, so it reads as missing, not as zero. */
+.chart-bar-missing { height: 8px; background: none; border-bottom: 2px dashed var(--bar); }
+.chart-column:hover .chart-bar-missing { background: none; }
+.chart-bar-missing.chart-bar-chosen { background: none; border-bottom-color: var(--ink); }
+.chart-value {
+  position: absolute; width: 56px; text-align: center; pointer-events: none;
+  font-size: 16px; line-height: 20px; font-weight: 500;
+}
+.chart-dates { display: flex; justify-content: space-between; margin-left: var(--chart-gutter); }
+
+.chart-notes { display: flex; flex-direction: column; gap: 6px; max-width: 680px; }
+
+@media (max-width: 759px) {
+  .chart { --chart-gutter: 40px; }
+  .chart-frame { height: 228px; }
+}
